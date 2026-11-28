@@ -1,0 +1,30 @@
+/* =============================================================================
+ * firestore.rules — Firestore Security Rules
+ * =============================================================================
+ *
+ * Enforce user ownership and prevent cross-user data access.
+ *
+ * @author Bill Chen
+ * ===========================================================================
+ */
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth.uid == userId;
+
+      match /todos/{todoId} {
+        allow read, create: if request.auth.uid == userId && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 && request.resource.data.completed is bool;
+        allow update: if request.auth.uid == userId && (request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['title'])) && (request.resource.data.completed is bool || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['completed']));
+        allow delete: if request.auth.uid == userId;
+      }
+
+      match /projects/{projectId} {
+        allow read, create: if request.auth.uid == userId && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120;
+        allow update: if request.auth.uid == userId && (request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120 || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']));
+        allow delete: if request.auth.uid == userId;
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "//": "Author: Bill Chen — Monorepo root config; references app-specific configs.",
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
