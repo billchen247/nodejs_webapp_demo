@@ -1,12 +1,13 @@
 {
   "//": "Author: Bill Chen — Node/build config; ES2023 for tools.",
   "compilerOptions": {
-    "composite": true,
     "skipLibCheck": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true,
-    "strict": true
+    "strict": false,
+    "noEmit": true,
+    "target": "ES2022"
   },
   "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

@@ -1,6 +1,8 @@
 /* =============================================================================
- * src/services/firebase/firebaseTodoRepository.ts — Todo CRUD for Firestore
+ * src/services/firebase/firebaseTodoRepository.ts — Todo repository for Firebase
  * =============================================================================
+ *
+ * Uses Cloud Firestore for CRUD operations on todos.
  *
  * @author Bill Chen
  * ===========================================================================
@@ -8,37 +10,42 @@
 
 import {
     collection,
-    query,
-    orderBy,
+    addDoc,
     getDocs,
     getDoc,
-    addDoc,
     updateDoc,
     deleteDoc,
     doc,
+    query,
+    where,
+    orderBy,
 } from "firebase/firestore";
+import { firestore, firebaseAuth } from "./firebaseConfig.ts";
 import type { TodoRepository } from "../../domain/interfaces/index.ts";
 import type { Todo, CreateTodoInput, UpdateTodoInput } from "../../domain/types/index.ts";
-import { firestore, firebaseAuth } from "./firebaseConfig.ts";
 
 function mapFirestoreDoc(id: string, data: any): Todo {
     return {
         id,
-        title: data.title,
-        completed: data.completed,
-        createdAt: data.createdAt?.toISOString() || new Date().toISOString(),
-        updatedAt: data.updatedAt?.toISOString() || new Date().toISOString(),
+        title: data.title || "",
+        completed: data.completed ?? false,
+        createdAt: data.createdAt || new Date().toISOString(),
+        updatedAt: data.updatedAt || new Date().toISOString(),
     };
 }
 
 export function createFirebaseTodoRepository(): TodoRepository {
+    const getUserId = () => {
+        const user = firebaseAuth.currentUser;
+        if (!user) throw new Error("Not authenticated");
+        return user.uid;
+    };
+
     return {
         async getTodos(): Promise<Todo[]> {
-            const uid = firebaseAuth.currentUser?.uid;
-            if (!uid) throw new Error("Not authenticated");
-
+            const userId = getUserId();
             const q = query(
-                collection(firestore, "users", uid, "todos"),
+                collection(firestore, `users/${userId}/todos`),
                 orderBy("createdAt", "desc"),
             );
             const snap = await getDocs(q);
@@ -46,25 +53,26 @@ export function createFirebaseTodoRepository(): TodoRepository {
         },
 
         async getTodo(id: string): Promise<Todo> {
-            const uid = firebaseAuth.currentUser?.uid;
-            if (!uid) throw new Error("Not authenticated");
-
-            const snap = await getDoc(doc(firestore, "users", uid, "todos", id));
+            const userId = getUserId();
+            const snap = await getDoc(
+                doc(firestore, `users/${userId}/todos/${id}`),
+            );
             if (!snap.exists()) throw new Error("Todo not found");
             return mapFirestoreDoc(snap.id, snap.data());
         },
 
         async createTodo(input: CreateTodoInput): Promise<Todo> {
-            const uid = firebaseAuth.currentUser?.uid;
-            if (!uid) throw new Error("Not authenticated");
-
-            const now = new Date();
-            const ref = await addDoc(collection(firestore, "users", uid, "todos"), {
-                title: input.title,
-                completed: input.completed ?? false,
-                createdAt: now,
-                updatedAt: now,
-            });
+            const userId = getUserId();
+            const now = new Date().toISOString();
+            const ref = await addDoc(
+                collection(firestore, `users/${userId}/todos`),
+                {
+                    title: input.title,
+                    completed: input.completed ?? false,
+                    createdAt: now,
+                    updatedAt: now,
+                },
+            );
             return mapFirestoreDoc(ref.id, {
                 title: input.title,
                 completed: input.completed ?? false,
@@ -74,24 +82,20 @@ export function createFirebaseTodoRepository(): TodoRepository {
         },
 
         async updateTodo(id: string, input: UpdateTodoInput): Promise<Todo> {
-            const uid = firebaseAuth.currentUser?.uid;
-            if (!uid) throw new Error("Not authenticated");
-
-            const now = new Date();
-            const docRef = doc(firestore, "users", uid, "todos", id);
-            await updateDoc(docRef, {
+            const userId = getUserId();
+            const now = new Date().toISOString();
+            const ref = doc(firestore, `users/${userId}/todos/${id}`);
+            await updateDoc(ref, {
                 ...input,
                 updatedAt: now,
             });
-            const snap = await getDoc(docRef);
+            const snap = await getDoc(ref);
             return mapFirestoreDoc(snap.id, snap.data());
         },
 
         async deleteTodo(id: string): Promise<void> {
-            const uid = firebaseAuth.currentUser?.uid;
-            if (!uid) throw new Error("Not authenticated");
-
-            await deleteDoc(doc(firestore, "users", uid, "todos", id));
+            const userId = getUserId();
+            await deleteDoc(doc(firestore, `users/${userId}/todos/${id}`));
         },
     };
 }

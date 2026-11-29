@@ -10,7 +10,7 @@
  * ===========================================================================
  */
 
-import type { BackendServices, AuthCapabilities } from "../domain/interfaces/index.ts";
+import type { BackendServices } from "../domain/interfaces/index.ts";
 import { createMernAuthService } from "./mern/mernAuthService.ts";
 import { createMernTodoRepository } from "./mern/mernTodoRepository.ts";
 import { createMernProjectRepository } from "./mern/mernProjectRepository.ts";

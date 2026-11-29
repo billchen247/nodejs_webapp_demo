@@ -6,4 +6,4 @@
  * ===========================================================================
  */
 
-export { useAuth } from "../app/AuthContext.ts";
+export { useAuth } from "../app/AuthContext.tsx";

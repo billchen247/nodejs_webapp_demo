@@ -20,7 +20,6 @@ import type {
     UpdateTodoInput,
     CreateProjectInput,
     UpdateProjectInput,
-    AppError,
 } from "../types/index.ts";
 
 export interface AuthService {

@@ -11,7 +11,7 @@
 
 import type { AuthService } from "../../domain/interfaces/index.ts";
 import type { User, RegisterInput, LoginInput } from "../../domain/types/index.ts";
-import apiClient from "./apiClient.ts";
+import apiClient, { setAuthToken } from "./apiClient.ts";
 
 let currentUser: User | null = null;
 
@@ -32,6 +32,7 @@ export function createMernAuthService(): AuthService {
         async logout(): Promise<void> {
             await apiClient.post("/api/auth/logout", {});
             currentUser = null;
+            setAuthToken(null);
         },
 
         async getCurrentUser(): Promise<User | null> {
@@ -41,6 +42,7 @@ export function createMernAuthService(): AuthService {
                 return response.data.user;
             } catch {
                 currentUser = null;
+                setAuthToken(null);
                 return null;
             }
         },

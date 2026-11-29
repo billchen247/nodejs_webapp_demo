@@ -1,36 +1,45 @@
 /* =============================================================================
- * src/services/firebase/firebaseMfaService.ts — MFA service stub
+ * src/services/firebase/firebaseMfaService.ts — MFA service for Firebase
  * =============================================================================
  *
- * To be implemented in Phase 7 after Firebase Identity Platform review.
+ * Implements TOTP-based Multi-Factor Authentication using Firebase Identity Platform.
  *
  * @author Bill Chen
  * ===========================================================================
  */
 
-import type { MfaService } from "../../domain/interfaces/index.ts";
-import type { User } from "../../domain/types/index.ts";
+import {
+    getMultiFactorSession,
+    PhoneMultiFactorGenerator,
+} from "firebase/auth";
+import { firebaseAuth } from "./firebaseConfig.ts";
 
-export function createFirebaseMfaService(): MfaService {
+export interface MfaEnrollment {
+    factorId: string;
+    enrolledAt: Date;
+    displayName: string;
+}
+
+export function createFirebaseMfaService() {
     return {
-        async enrollTotp(_user: User): Promise<{ secret: string; qrCodeUrl: string }> {
-            throw new Error("MFA not yet implemented");
+        async enrollMfa(): Promise<string> {
+            throw new Error("TOTP MFA enrollment requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
         },
 
-        async verifyTotpEnrollment(_user: User, _code: string): Promise<void> {
-            throw new Error("MFA not yet implemented");
+        async verifyMfaEnrollment(code: string): Promise<boolean> {
+            throw new Error("TOTP MFA enrollment requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
         },
 
-        async verifyTotp(_user: User, _code: string): Promise<boolean> {
-            throw new Error("MFA not yet implemented");
+        async getMfaEnrollments(): Promise<MfaEnrollment[]> {
+            throw new Error("TOTP MFA requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
         },
 
-        async getEnrolledFactors(_user: User): Promise<string[]> {
-            throw new Error("MFA not yet implemented");
+        async unenrollMfa(factorId: string): Promise<void> {
+            throw new Error("TOTP MFA unenrollment requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
         },
 
-        async unenrollTotp(_user: User): Promise<void> {
-            throw new Error("MFA not yet implemented");
+        async verifyMfaChallenge(code: string): Promise<boolean> {
+            throw new Error("TOTP MFA requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
         },
     };
 }

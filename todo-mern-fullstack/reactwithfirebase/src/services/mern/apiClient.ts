@@ -29,6 +29,8 @@ export class MernApiError extends AppError {
     }
 }
 
+let authToken: string | null = null;
+
 export const apiClient: AxiosInstance = axios.create({
     baseURL: import.meta.env.VITE_MERN_API_URL,
     withCredentials: true,
@@ -37,8 +39,23 @@ export const apiClient: AxiosInstance = axios.create({
     },
 });
 
+apiClient.interceptors.request.use(
+    (config) => {
+        if (authToken) {
+            config.headers["X-Auth-Token"] = authToken;
+        }
+        return config;
+    },
+);
+
 apiClient.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        const token = response.headers["x-auth-token"];
+        if (token && typeof token === "string") {
+            authToken = token;
+        }
+        return response;
+    },
     (error) => {
         if (axios.isAxiosError(error)) {
             const data = error.response?.data as ApiErrorResponse | undefined;
@@ -48,5 +65,9 @@ apiClient.interceptors.response.use(
         throw new MernApiError("Unknown error");
     },
 );
+
+export function setAuthToken(token: string | null): void {
+    authToken = token;
+}
 
 export default apiClient;

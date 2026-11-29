@@ -13,7 +13,7 @@ import { useMfa } from "../hooks/useMfa.ts";
 export default function SecuritySettingsPage() {
     const navigate = useNavigate();
     const { services } = useAuth();
-    const mfa = useMfa();
+    useMfa();
 
     return (
         <div style={{ padding: "2rem", maxWidth: "600px", margin: "0 auto" }}>

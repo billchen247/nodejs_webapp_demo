@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router";
 import { useAuth } from "../app/AuthContext.tsx";
+import ErrorMessage from "../components/common/ErrorMessage.tsx";
 import type { RegisterInput } from "../domain/types/index.ts";
 
 export default function RegisterPage() {
@@ -36,7 +37,12 @@ export default function RegisterPage() {
     return (
         <div style={{ maxWidth: "400px", margin: "2rem auto", padding: "1rem" }}>
             <h1>Register</h1>
-            {error && <div className="error">{error}</div>}
+            {error && (
+                <ErrorMessage
+                    message={error}
+                    onDismiss={() => setError(null)}
+                />
+            )}
             <form onSubmit={handleSubmit}>
                 <div style={{ marginBottom: "1rem" }}>
                     <label htmlFor="name">Name</label>
@@ -46,7 +52,15 @@ export default function RegisterPage() {
                         required
                         value={input.name}
                         onChange={(e) => setInput({ ...input, name: e.target.value })}
-                        style={{ width: "100%", display: "block", marginTop: "0.5rem" }}
+                        style={{
+                            width: "100%",
+                            display: "block",
+                            marginTop: "0.5rem",
+                            padding: "0.5rem",
+                            border: "1px solid #ddd",
+                            borderRadius: "4px",
+                            fontSize: "1rem",
+                        }}
                     />
                 </div>
                 <div style={{ marginBottom: "1rem" }}>
@@ -57,7 +71,15 @@ export default function RegisterPage() {
                         required
                         value={input.email}
                         onChange={(e) => setInput({ ...input, email: e.target.value })}
-                        style={{ width: "100%", display: "block", marginTop: "0.5rem" }}
+                        style={{
+                            width: "100%",
+                            display: "block",
+                            marginTop: "0.5rem",
+                            padding: "0.5rem",
+                            border: "1px solid #ddd",
+                            borderRadius: "4px",
+                            fontSize: "1rem",
+                        }}
                     />
                 </div>
                 <div style={{ marginBottom: "1rem" }}>
@@ -69,15 +91,37 @@ export default function RegisterPage() {
                         required
                         value={input.password}
                         onChange={(e) => setInput({ ...input, password: e.target.value })}
-                        style={{ width: "100%", display: "block", marginTop: "0.5rem" }}
+                        style={{
+                            width: "100%",
+                            display: "block",
+                            marginTop: "0.5rem",
+                            padding: "0.5rem",
+                            border: "1px solid #ddd",
+                            borderRadius: "4px",
+                            fontSize: "1rem",
+                        }}
                     />
                 </div>
-                <button type="submit" disabled={isLoading} style={{ width: "100%" }}>
+                <button
+                    type="submit"
+                    disabled={isLoading}
+                    style={{
+                        width: "100%",
+                        padding: "0.75rem",
+                        backgroundColor: "#007bff",
+                        color: "white",
+                        border: "none",
+                        borderRadius: "4px",
+                        fontSize: "1rem",
+                        cursor: isLoading ? "not-allowed" : "pointer",
+                        opacity: isLoading ? 0.7 : 1,
+                    }}
+                >
                     {isLoading ? "Registering..." : "Register"}
                 </button>
             </form>
             <p style={{ marginTop: "1rem", textAlign: "center" }}>
-                Already registered? <Link to="/login">Log In</Link>
+                Already registered? <Link to="/login" style={{ color: "#007bff" }}>Log In</Link>
             </p>
         </div>
     );
