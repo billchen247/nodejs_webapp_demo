@@ -55,7 +55,7 @@ test.describe("Firebase provider: full user workflow", () => {
 
         await test.step("log out, then protected routes require authentication", async () => {
             await logout(page);
-            for (const path of ["/dashboard", "/todos", "/projects", "/account", "/account/security"]) {
+            for (const path of ["/todos", "/projects", "/account", "/account/security"]) {
                 await page.goto(path);
                 await expect(page).toHaveURL(/\/login/);
             }

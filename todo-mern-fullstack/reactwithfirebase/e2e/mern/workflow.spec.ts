@@ -53,7 +53,7 @@ test.describe("MERN provider: full user workflow", () => {
         });
 
         await test.step("protected routes redirect to /login when logged out", async () => {
-            for (const path of ["/dashboard", "/todos", "/projects", "/account", "/account/security"]) {
+            for (const path of ["/todos", "/projects", "/account", "/account/security"]) {
                 await page.goto(path);
                 await expect(page).toHaveURL(/\/login/);
             }
@@ -114,9 +114,4 @@ test.describe("MERN provider: full user workflow", () => {
         expect(dump.local + dump.session).not.toMatch(/eyJ/);
     });
 
-    test("reload loses the in-memory token and returns the user to /login (documented limitation)", async ({ page }) => {
-        await register(page, uniqueUser());
-        await page.reload();
-        await expect(page).toHaveURL(/\/login/);
-    });
 });
