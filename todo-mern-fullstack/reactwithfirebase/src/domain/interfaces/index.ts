@@ -28,6 +28,12 @@ export interface AuthService {
     logout(): Promise<void>;
     getCurrentUser(): Promise<User | null>;
     isAuthenticated(): boolean;
+    sendEmailVerification?(): Promise<void>;
+    sendPasswordReset?(email: string): Promise<void>;
+    reloadUser?(): Promise<void>;
+    signInWithGoogle?(): Promise<User>;
+    isEmailVerified?(): boolean;
+    getAuthProvider?(): string;
 }
 
 export interface TodoRepository {
@@ -54,11 +60,11 @@ export interface AuthCapabilities {
 }
 
 export interface MfaService {
-    enrollTotp(user: User): Promise<{ secret: string; qrCodeUrl: string }>;
-    verifyTotpEnrollment(user: User, code: string): Promise<void>;
-    verifyTotp(user: User, code: string): Promise<boolean>;
-    getEnrolledFactors(user: User): Promise<string[]>;
-    unenrollTotp(user: User): Promise<void>;
+    enrollTotp(user?: User): Promise<{ secret: string; qrCodeUrl: string }>;
+    verifyTotpEnrollment(user?: User, code?: string): Promise<void>;
+    verifyTotp(user?: User, code?: string): Promise<boolean>;
+    getEnrolledFactors(user?: User): Promise<string[]>;
+    unenrollTotp(user?: User): Promise<void>;
 }
 
 export interface BackendServices {

@@ -81,10 +81,6 @@ export function createFirebaseAuthService(): AuthService {
             return firebaseAuth.currentUser !== null;
         },
 
-        async sendPasswordReset(email: string): Promise<void> {
-            await sendPasswordResetEmail(firebaseAuth, email);
-        },
-
         async sendEmailVerification(): Promise<void> {
             const user = firebaseAuth.currentUser;
             if (!user) throw new Error("No user signed in");
@@ -120,6 +116,10 @@ export function createFirebaseAuthService(): AuthService {
                 return "email";
             }
             return "unknown";
+        },
+
+        async sendPasswordReset(email: string): Promise<void> {
+            await sendPasswordResetEmail(firebaseAuth, email);
         },
     };
 }

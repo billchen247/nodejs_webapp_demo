@@ -17,20 +17,20 @@ import {
     deleteDoc,
     doc,
     query,
-    where,
     orderBy,
 } from "firebase/firestore";
 import { firestore, firebaseAuth } from "./firebaseConfig.ts";
 import type { TodoRepository } from "../../domain/interfaces/index.ts";
 import type { Todo, CreateTodoInput, UpdateTodoInput } from "../../domain/types/index.ts";
 
-function mapFirestoreDoc(id: string, data: any): Todo {
+function mapFirestoreDoc(id: string, data: unknown): Todo {
+    const doc = data as Record<string, unknown>;
     return {
         id,
-        title: data.title || "",
-        completed: data.completed ?? false,
-        createdAt: data.createdAt || new Date().toISOString(),
-        updatedAt: data.updatedAt || new Date().toISOString(),
+        title: (doc.title as string) || "",
+        completed: (doc.completed as boolean) ?? false,
+        createdAt: (doc.createdAt as string) || new Date().toISOString(),
+        updatedAt: (doc.updatedAt as string) || new Date().toISOString(),
     };
 }
 

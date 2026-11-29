@@ -8,38 +8,28 @@
  * ===========================================================================
  */
 
-import {
-    getMultiFactorSession,
-    PhoneMultiFactorGenerator,
-} from "firebase/auth";
-import { firebaseAuth } from "./firebaseConfig.ts";
+import type { MfaService } from "../../domain/interfaces/index.ts";
 
-export interface MfaEnrollment {
-    factorId: string;
-    enrolledAt: Date;
-    displayName: string;
-}
-
-export function createFirebaseMfaService() {
+export function createFirebaseMfaService(): MfaService {
     return {
-        async enrollMfa(): Promise<string> {
-            throw new Error("TOTP MFA enrollment requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
+        async enrollTotp(): Promise<{ secret: string; qrCodeUrl: string }> {
+            throw new Error("TOTP MFA enrollment requires Firebase Identity Platform. See docs/MFA_LEARNING.md");
         },
 
-        async verifyMfaEnrollment(code: string): Promise<boolean> {
-            throw new Error("TOTP MFA enrollment requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
+        async verifyTotpEnrollment(): Promise<void> {
+            throw new Error("TOTP MFA enrollment requires Firebase Identity Platform. See docs/MFA_LEARNING.md");
         },
 
-        async getMfaEnrollments(): Promise<MfaEnrollment[]> {
-            throw new Error("TOTP MFA requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
+        async verifyTotp(): Promise<boolean> {
+            throw new Error("TOTP MFA requires Firebase Identity Platform. See docs/MFA_LEARNING.md");
         },
 
-        async unenrollMfa(factorId: string): Promise<void> {
-            throw new Error("TOTP MFA unenrollment requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
+        async getEnrolledFactors(): Promise<string[]> {
+            throw new Error("TOTP MFA requires Firebase Identity Platform. See docs/MFA_LEARNING.md");
         },
 
-        async verifyMfaChallenge(code: string): Promise<boolean> {
-            throw new Error("TOTP MFA requires Firebase Identity Platform. See docs/MFA_IMPLEMENTATION.md");
+        async unenrollTotp(): Promise<void> {
+            throw new Error("TOTP MFA unenrollment requires Firebase Identity Platform. See docs/MFA_LEARNING.md");
         },
     };
 }
