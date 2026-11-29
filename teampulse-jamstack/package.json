@@ -1,0 +1,17 @@
+{
+  "name": "teampulse",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "seed": "npm run seed -w backend",
+    "test:backend": "npm test -w backend",
+    "test:frontend": "npm test -w frontend",
+    "test:e2e": "npm run test:e2e -w frontend",
+    "test": "npm run test:backend && npm run test:frontend"
+  }
+}
