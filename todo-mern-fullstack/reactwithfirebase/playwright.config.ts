@@ -14,7 +14,8 @@ const isFirebase = process.env.E2E_TARGET === "firebase";
 const FIREBASE_WEB_URL = "http://localhost:5193";
 const MERN_API_URL = "http://localhost:4100";
 const MERN_WEB_URL = "http://localhost:5183";
-const baseURL = process.env.E2E_BASE_URL || (isMern ? MERN_WEB_URL : isFirebase ? FIREBASE_WEB_URL : "http://localhost:5173");
+const mernURL = process.env.E2E_BASE_URL || MERN_WEB_URL;
+const firebaseURL = process.env.E2E_BASE_URL || FIREBASE_WEB_URL;
 
 // `E2E_TARGET=mern` starts an isolated backend (in-memory Mongo + unmodified Express) and Vite wired to it.
 const mernWebServers = [
@@ -69,28 +70,20 @@ export default defineConfig({
     workers: process.env.CI ? 1 : undefined,
     reporter: "html",
     use: {
-        baseURL,
         trace: "on-first-retry",
     },
     projects: [
         {
             name: "mern",
             testDir: "./e2e/mern",
-            use: { ...devices["Desktop Chrome"] },
+            use: { ...devices["Desktop Chrome"], baseURL: mernURL },
         },
         {
             name: "firebase",
             testDir: "./e2e/firebase",
-            use: { ...devices["Desktop Chrome"] },
+            use: { ...devices["Desktop Chrome"], baseURL: firebaseURL },
         },
     ],
-    webServer: isMern
-        ? mernWebServers
-        : isFirebase
-          ? firebaseWebServers
-          : {
-                command: "npm run dev",
-                url: baseURL,
-                reuseExistingServer: !process.env.CI,
-            },
+    // No E2E_TARGET (plain `npm run e2e`): start both stacks, since both projects run.
+    webServer: isMern ? mernWebServers : isFirebase ? firebaseWebServers : [...mernWebServers, ...firebaseWebServers],
 });
