@@ -18,9 +18,11 @@ export function requireAuth(
     res: Response,
     next: NextFunction,
 ): void {
+    // The SPA keeps the header token in memory only, so after a page refresh it is gone;
+    // fall back to the HttpOnly session cookie so the session survives reloads.
     const token_from_cookie = readCookie(req.headers.cookie, "token");
     const token_from_custom_field = req.get("X-Auth-Token");
-    const token = token_from_custom_field;
+    const token = token_from_custom_field || token_from_cookie;
     if (!token) {
         res.status(401).json({ error: "missing Authentication token." });
         return;
