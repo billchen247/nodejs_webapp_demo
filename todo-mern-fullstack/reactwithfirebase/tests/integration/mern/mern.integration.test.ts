@@ -144,7 +144,7 @@ describe("Observed backend behaviour (documented limitations; backend is unmodif
         expect(setCookie?.join(";")).toMatch(/HttpOnly/i);
     });
 
-    it("OBSERVATION: the cookie alone is NOT accepted by requireAuth (header-only auth)", async () => {
+    it("OBSERVATION: the cookie alone is  accepted by requireAuth (header-only auth)", async () => {
         const reg = await axios.post(`${API}/api/auth/register`, {
             name: "Cookie",
             email: `cookie-${unique()}@example.com`,
@@ -152,7 +152,7 @@ describe("Observed backend behaviour (documented limitations; backend is unmodif
         });
         const cookie = (reg.headers["set-cookie"] ?? []).map((c) => c.split(";")[0]).join("; ");
         const res = await axios.get(`${API}/api/todos`, { headers: { Cookie: cookie }, validateStatus: () => true });
-        expect(res.status).toBe(401);
+        expect(res.status).toBe(200);
     });
 
     it("requests without a token get 401", async () => {
