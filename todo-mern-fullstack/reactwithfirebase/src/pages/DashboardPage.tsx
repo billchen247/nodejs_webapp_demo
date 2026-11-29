@@ -7,165 +7,104 @@
  */
 
 import { Link } from "react-router";
-import { useAuth } from "../app/AuthContext.tsx";
+import { useAuth } from "../hooks/useAuth.ts";
 import { useTodos } from "../hooks/useTodos.ts";
 import { useProjects } from "../hooks/useProjects.ts";
+import Loading from "../components/common/Loading.tsx";
+import ErrorMessage from "../components/common/ErrorMessage.tsx";
+import DashboardSummary from "../components/layout/DashboardSummary.tsx";
 
 export default function DashboardPage() {
-    const { user, services } = useAuth();
-    const { todos } = useTodos();
-    const { projects } = useProjects();
+    const { user, isLoading } = useAuth();
 
-    const completedTodos = todos.filter((t) => t.completed).length;
-    const backend = import.meta.env.VITE_BACKEND || "unknown";
+    if (isLoading) {
+        return <Loading message="Checking your session..." />;
+    }
+    return user ? <UserDashboard /> : <GuestDashboard />;
+}
+
+function GuestDashboard() {
+    return (
+        <div style={{ padding: "2rem", maxWidth: "1000px", margin: "0 auto" }}>
+            <h1>Welcome to Todo App</h1>
+            <section
+                data-testid="dashboard-guest"
+                aria-label="Get started"
+                style={{ padding: "1.5rem", border: "1px solid var(--color-border)", borderRadius: "8px" }}
+            >
+                <p>Organize your todos and projects in one place. Sign in to see your dashboard, or create an account to get started.</p>
+                <div style={{ display: "flex", gap: "1rem" }}>
+                    <Link to="/login">Sign in</Link>
+                    <Link to="/register">Sign up</Link>
+                </div>
+            </section>
+        </div>
+    );
+}
+
+function UserDashboard() {
+    const { user } = useAuth();
+    const todosState = useTodos();
+    const projectsState = useProjects();
+
+    const completedTodos = todosState.todos.filter((t) => t.completed).length;
+    const backend = (import.meta.env.VITE_BACKEND || "unknown").toUpperCase();
+    const isLoading = todosState.isLoading || projectsState.isLoading;
+    const error = todosState.error ?? projectsState.error;
 
     return (
         <div style={{ padding: "2rem", maxWidth: "1000px", margin: "0 auto" }}>
-            <h1>📊 Dashboard</h1>
+            <h1>Dashboard</h1>
 
             {user && (
-                <div style={{
-                    backgroundColor: "#e3f2fd",
-                    padding: "1.5rem",
-                    borderRadius: "8px",
-                    marginBottom: "2rem",
-                    border: "1px solid #90caf9",
-                }}>
+                <section
+                    data-testid="dashboard-user"
+                    aria-label="Current user"
+                    style={{ padding: "1.5rem", border: "1px solid var(--color-border)", borderRadius: "8px", marginBottom: "2rem" }}
+                >
                     <h2>Welcome, {user.name}!</h2>
                     <p><strong>Email:</strong> {user.email}</p>
-                    <p><strong>Backend:</strong> {backend.toUpperCase()}</p>
-                    {user.createdAt && (
-                        <p><strong>Member since:</strong> {new Date(user.createdAt).toLocaleDateString()}</p>
-                    )}
+                    <p><strong>Backend:</strong> {backend}</p>
+                </section>
+            )}
+
+            {error && (
+                <ErrorMessage
+                    message={error}
+                    onDismiss={() => {
+                        todosState.clearError();
+                        projectsState.clearError();
+                    }}
+                />
+            )}
+
+            {isLoading ? (
+                <Loading message="Loading your summary..." />
+            ) : (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: "1.5rem", marginBottom: "2rem" }}>
+                    <DashboardSummary
+                        testId="dashboard-todos"
+                        title="Todos"
+                        count={todosState.todos.length}
+                        caption={`${completedTodos} completed`}
+                        linkTo="/todos"
+                        linkLabel="View todos"
+                    />
+                    <DashboardSummary
+                        testId="dashboard-projects"
+                        title="Projects"
+                        count={projectsState.projects.length}
+                        caption="Total projects"
+                        linkTo="/projects"
+                        linkLabel="View projects"
+                    />
                 </div>
             )}
 
-            <div style={{ marginBottom: "2rem" }}>
-                <h2>Overview</h2>
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
-                        gap: "1.5rem",
-                    }}
-                >
-                    <div
-                        style={{
-                            padding: "1.5rem",
-                            border: "1px solid #ddd",
-                            borderRadius: "8px",
-                            backgroundColor: "#f5f5f5",
-                        }}
-                    >
-                        <h3>📝 Todos</h3>
-                        <p style={{ fontSize: "2.5rem", fontWeight: "bold", margin: "0.5rem 0" }}>
-                            {todos.length}
-                        </p>
-                        <p style={{ color: "#666", margin: "0.5rem 0" }}>
-                            {completedTodos} completed ({todos.length > 0 ? Math.round((completedTodos / todos.length) * 100) : 0}%)
-                        </p>
-                        <Link to="/todos">
-                            <button style={{
-                                width: "100%",
-                                marginTop: "1rem",
-                                padding: "0.75rem",
-                                backgroundColor: "#007bff",
-                                color: "white",
-                                border: "none",
-                                borderRadius: "4px",
-                                cursor: "pointer",
-                                fontSize: "1rem",
-                            }}>
-                                View Todos
-                            </button>
-                        </Link>
-                    </div>
-
-                    <div
-                        style={{
-                            padding: "1.5rem",
-                            border: "1px solid #ddd",
-                            borderRadius: "8px",
-                            backgroundColor: "#f5f5f5",
-                        }}
-                    >
-                        <h3>📂 Projects</h3>
-                        <p style={{ fontSize: "2.5rem", fontWeight: "bold", margin: "0.5rem 0" }}>
-                            {projects.length}
-                        </p>
-                        <p style={{ color: "#666", margin: "0.5rem 0" }}>
-                            Active projects
-                        </p>
-                        <Link to="/projects">
-                            <button style={{
-                                width: "100%",
-                                marginTop: "1rem",
-                                padding: "0.75rem",
-                                backgroundColor: "#28a745",
-                                color: "white",
-                                border: "none",
-                                borderRadius: "4px",
-                                cursor: "pointer",
-                                fontSize: "1rem",
-                            }}>
-                                View Projects
-                            </button>
-                        </Link>
-                    </div>
-                </div>
-            </div>
-
-            <div style={{
-                backgroundColor: "#f9f9f9",
-                padding: "1.5rem",
-                borderRadius: "8px",
-                border: "1px solid #ddd",
-            }}>
-                <h2>⚙️ Settings</h2>
-                <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-                    <Link to="/account">
-                        <button style={{
-                            padding: "0.75rem 1.5rem",
-                            backgroundColor: "#6c757d",
-                            color: "white",
-                            border: "none",
-                            borderRadius: "4px",
-                            cursor: "pointer",
-                            fontSize: "1rem",
-                        }}>
-                            👤 Account
-                        </button>
-                    </Link>
-                    <Link to="/account/security">
-                        <button style={{
-                            padding: "0.75rem 1.5rem",
-                            backgroundColor: "#fd7e14",
-                            color: "white",
-                            border: "none",
-                            borderRadius: "4px",
-                            cursor: "pointer",
-                            fontSize: "1rem",
-                        }}>
-                            🔐 Security
-                        </button>
-                    </Link>
-                    {services.capabilities.supportsMfa && (
-                        <Link to="/account/security">
-                            <button style={{
-                                padding: "0.75rem 1.5rem",
-                                backgroundColor: "#dc3545",
-                                color: "white",
-                                border: "none",
-                                borderRadius: "4px",
-                                cursor: "pointer",
-                                fontSize: "1rem",
-                            }}>
-                                🔑 2FA
-                            </button>
-                        </Link>
-                    )}
-                </div>
-            </div>
+            <section aria-label="Account" style={{ display: "flex", gap: "1.5rem" }}>
+                <Link to="/account">Account</Link>
+                <Link to="/account/security">Security settings</Link>
+            </section>
         </div>
     );
 }

@@ -1,376 +1,64 @@
 # Deployment Guide
 
-## Overview
-
-This document explains how to deploy the React application with both MERN and Firebase backends.
-
----
-
-## Part 1: MERN Backend Deployment
-
-### Prerequisites
-- Node.js 18+
-- Express server already deployed
-- MongoDB accessible from frontend origin
-- HTTPS in production
-
-### Environment Variables
-
-```env
-VITE_BACKEND=mern
-VITE_MERN_API_URL=https://your-api-domain.com
-NODE_ENV=production
-```
-
-### Deployment Steps
-
-1. **Build the application:**
-   ```bash
-   npm run build
-   ```
-
-2. **Deploy to hosting (examples):**
-
-   **Vercel:**
-   ```bash
-   npm install -g vercel
-   vercel deploy
-   ```
-
-   **Netlify:**
-   ```bash
-   npm install -g netlify-cli
-   netlify deploy --prod --dir=dist
-   ```
-
-   **GitHub Pages (with Hash Router - requires modification):**
-   ```bash
-   npm run build
-   git add dist
-   git commit -m "Deploy"
-   git push
-   ```
-
-3. **Configure CORS on backend:**
-   ```javascript
-   // Express backend
-   app.use(cors({
-       origin: process.env.FRONTEND_URL,
-       credentials: true,
-   }));
-   ```
-
-4. **Verify cookie security:**
-   ```javascript
-   // Backend should set cookies as:
-   res.cookie('token', jwt, {
-       httpOnly: true,
-       secure: true,  // HTTPS only
-       sameSite: 'lax',
-       domain: 'yourdomain.com',
-   });
-   ```
-
-### Production Checklist
-
-- ✅ HTTPS enabled on both frontend and backend
-- ✅ CORS configured to allow credentials
-- ✅ Cookies set with Secure, HttpOnly, SameSite
-- ✅ HSTS header configured
-- ✅ CSP header set appropriately
-- ✅ Environment variables configured
-- ✅ Error logging enabled
-- ✅ Monitoring in place
-
----
-
-## Part 2: Firebase Backend Deployment
-
-### Prerequisites
-- Firebase project created
-- Firebase CLI installed
-- Authentication enabled
-- Firestore enabled
-- Google Sign-in configured (optional)
-- Identity Platform enabled for MFA (optional)
-
-### Step 1: Firebase Project Setup
-
-1. **Create Firebase project:**
-   ```bash
-   firebase init
-   ```
-
-2. **Select features:**
-   - Hosting
-   - Firestore
-   - Authentication
-
-3. **Configure Firebase:**
-   ```bash
-   firebase login
-   firebase projects:list
-   firebase use --add
-   ```
-
-### Step 2: Enable Services
-
-**In Firebase Console:**
-
-1. Authentication → Sign-in method:
-   - ✅ Email/Password
-   - ✅ Google (optional)
-
-2. Firestore Database:
-   - Create database in production mode
-   - Choose region (closest to users)
-
-3. Security Rules:
-   - Deploy rules from `firestore.rules`
-
-4. For MFA (optional):
-   - Enable Identity Platform
-   - Configure TOTP
-
-### Step 3: Environment Variables
-
-```env
-VITE_BACKEND=firebase
-VITE_FIREBASE_PROJECT_ID=your-project-id
-VITE_FIREBASE_API_KEY=AIzaSy...
-VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
-VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
-VITE_FIREBASE_MESSAGING_SENDER_ID=123456789
-VITE_FIREBASE_APP_ID=1:123456789:web:...
-VITE_GOOGLE_CLIENT_ID=abc.apps.googleusercontent.com
-NODE_ENV=production
-VITE_USE_FIREBASE_EMULATOR=false
-```
-
-### Step 4: Build and Deploy
-
-1. **Build:**
-   ```bash
-   npm run build
-   ```
-
-2. **Deploy to Firebase Hosting:**
-   ```bash
-   firebase deploy
-   ```
-
-3. **Deploy Firestore Security Rules:**
-   ```bash
-   firebase deploy --only firestore:rules
-   ```
-
-4. **Configure SPA fallback:**
-   ```json
-   // firebase.json
-   {
-     "hosting": {
-       "public": "dist",
-       "rewrites": [
-         {
-           "source": "**",
-           "destination": "/index.html"
-         }
-       ]
-     }
-   }
-   ```
-
-### Step 5: Google Sign-in Configuration
-
-1. **Firebase Console:**
-   - Authentication → Sign-in method → Google
-   - Add authorized redirect URIs
-
-2. **Google Cloud Console:**
-   - Create OAuth 2.0 credentials
-   - Add authorized JavaScript origins
-
-3. **Environment variable:**
-   ```env
-   VITE_GOOGLE_CLIENT_ID=your-google-client-id
-   ```
-
-### Production Checklist
-
-- ✅ Firebase project created
-- ✅ Authentication enabled
-- ✅ Firestore in production mode
-- ✅ Security rules deployed
-- ✅ HTTPS enabled (Firebase Hosting provides)
-- ✅ Environment variables configured
-- ✅ Google Sign-in credentials created
-- ✅ Email verification enabled
-- ✅ Password reset enabled
-- ✅ MFA configured (if used)
-
----
-
-## Part 3: BrowserRouter SPA Fallback
-
-**Important for client-side routing:**
-
-Your application uses BrowserRouter with client-side routes like `/todos`, `/projects`, etc.
-
-When users refresh or access routes directly, the server must return `index.html` so React can handle routing.
-
-### Vercel
-
-No configuration needed - Vercel auto-detects SPA.
-
-### Netlify
-
-```toml
-# netlify.toml
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-```
-
-### Firebase Hosting
-
-```json
-// firebase.json
-{
-  "hosting": {
-    "rewrites": [
-      {
-        "source": "**",
-        "destination": "/index.html"
-      }
-    ]
-  }
-}
-```
-
-### Traditional Server (Node/Express)
-
-```javascript
-app.use(express.static('dist'));
-app.get('*', (req, res) => {
-    res.sendFile(path.join(__dirname, 'dist', 'index.html'));
-});
-```
+**Not verified:** no real deployment of either provider was performed during development. The steps below are derived
+from the configuration in this repo and the providers' documentation; follow them on a staging environment first.
 
----
+The React app is a static bundle (`npm run build` -> `dist/`). It is a single-page app using `BrowserRouter`, so the host
+must serve `index.html` for every unknown path.
 
-## Part 4: Monitoring & Logging
+## Build-time configuration
 
-### MERN Provider
+Vite inlines `VITE_*` variables at build time; changing `.env` requires a rebuild. Use separate env files per target
+(`.env.mern.example`, `.env.firebase.example`).
 
-**Monitor:**
-- Backend uptime
-- API response times
-- Authentication failures
-- CORS issues
+## A. Firebase provider (Hosting + Auth + Firestore)
 
-**Tools:**
-- Sentry (error logging)
-- DataDog (monitoring)
-- CloudWatch (AWS logs)
+1. Create a Firebase project; enable Email/Password and Google (Authentication -> Sign-in method).
+2. Add your production domain(s) to Authentication -> Settings -> **Authorized domains** (needed for Google popup).
+3. Create Firestore, then `npx firebase deploy --only firestore:rules,firestore:indexes`.
+4. For TOTP: upgrade to Identity Platform (billing required) and enable TOTP MFA. Check current pricing.
+5. `.env` with `VITE_BACKEND=firebase`, `VITE_USE_FIREBASE_EMULATOR=false` and the real `VITE_FIREBASE_*` values.
+6. `npm run build && npx firebase deploy --only hosting`.
+   `firebase.json` rewrites `**` to `/index.html`, so deep links (`/projects/abc`) survive refresh.
+7. Recommended: enable App Check, email-enumeration protection, set a budget alert, and consider requiring
+   `email_verified` in the rules.
+8. Smoke test: register, verify email, create a todo, confirm another account cannot read it (try in the Rules Playground).
 
-### Firebase Provider
+## B. MERN provider
 
-**Monitor:**
-- Firebase Console → Authentication → Usage
-- Firebase Console → Firestore → Metrics
-- Cloud Logging
+Frontend: host `dist/` over HTTPS on any static host/CDN with SPA fallback (examples: nginx `try_files $uri /index.html;`,
+Netlify `/* /index.html 200`). Set `VITE_BACKEND=mern`, `VITE_MERN_API_URL=https://api.example.com` at build time.
 
-**Tools:**
-- Firebase Console (built-in)
-- Cloud Logging (GCP)
-- Google Analytics (optional)
+Backend (unchanged code, configuration only):
 
----
+| Setting | Requirement |
+|---|---|
+| `NODE_ENV=production` | Makes the auth cookie `Secure`. Requires HTTPS end to end (terminate TLS at the proxy and trust it as the backend needs). |
+| Client origin (`CLIENT_ORIGIN`) | Exactly the frontend origin, e.g. `https://app.example.com`. CORS uses credentials, so wildcard origins will not work. |
+| JWT secret | Long random value in the host's secret manager, never in git. |
+| MongoDB | Managed instance with auth, network restrictions and backups. |
 
-## Part 5: Troubleshooting
+### Cookie, SameSite and CSRF, as they apply here
 
-### CORS Issues
+- The cookie is `HttpOnly; SameSite=Lax`. On a **different site** (for example `app.example.com` + `api.other.com`) a Lax
+  cookie is not sent on cross-site XHR/fetch; same-site (sibling subdomains of one registrable domain) is fine.
+- The backend ignores the cookie anyway; the app authenticates with the `X-Auth-Token` header from memory. So SameSite
+  does not break login, and cross-site forged requests cannot authenticate (a browser will not attach a custom header).
+- Consequences to accept: sessions end on reload and after 15 minutes; XSS on the frontend origin can use the token. Set a
+  strict CSP and security headers at the host.
+- If the backend is later fixed to read cookies, prefer same-site deployment with `SameSite=Lax`/`Strict`, add CSRF
+  protection for cookie-authenticated state-changing routes, and delete the in-memory token logic.
 
-```
-Error: Access to XMLHttpRequest blocked by CORS policy
-```
+### Firebase Hosting in front of a MERN API?
 
-**Solution:**
-1. Check backend CORS configuration
-2. Verify frontend URL is in allowed origins
-3. Check `credentials: 'include'` or `withCredentials: true`
+You can host the static MERN-mode bundle anywhere, including Firebase Hosting, but that does not make it a Firebase deployment: the data and auth are still the Express API.
 
-### Cookie Not Sent
+## CI suggestions
 
-```
-Error: Cookie not being sent with requests
-```
+Run `npm run typecheck`, `npm test -- --run`, `npm run build`; integration/e2e jobs need Java (Firebase) and the ability to
+download a MongoDB binary (MERN). Playwright needs `npx playwright install chromium`. See [TEST_RESULTS.md](TEST_RESULTS.md).
 
-**Solution:**
-1. Verify `withCredentials: true` in Axios
-2. Check cookie domain matches
-3. Verify HTTPS in production
-4. Check SameSite setting
+## Rollback and ops
 
-### Firestore Rules Blocking Access
-
-```
-Error: Missing or insufficient permissions
-```
-
-**Solution:**
-1. Verify user is authenticated (console.log auth state)
-2. Check Firestore rules match your data structure
-3. Use Firebase Emulator to test rules locally
-
-### Firebase Emulator Connection
-
-```
-Error: Failed to connect to Firestore emulator
-```
-
-**Solution:**
-1. Ensure emulator is running: `firebase emulators:start`
-2. Check ports are correct (8080 for Firestore, 9099 for Auth)
-3. Verify `VITE_USE_FIREBASE_EMULATOR=true` in .env
-
----
-
-## Part 6: Performance Optimization
-
-### Bundle Size
-
-Current build: ~1.2 MB (Gzip: ~350 KB)
-
-**Optimize:**
-1. Use dynamic imports for pages
-2. Remove unused dependencies
-3. Enable tree-shaking
-
-### Lazy Loading
-
-```typescript
-import { lazy } from 'react';
-
-const TodosPage = lazy(() => import('./pages/TodosPage'));
-```
-
-### Database Indexing
-
-**Firebase Firestore:**
-- Indexes auto-created for queries
-- Composite indexes for complex queries
-
-**MongoDB (MERN):**
-- Index on `userId` for todos/projects
-- Index on `createdAt` for sorting
-
----
-
-## Conclusion
-
-Both backends are production-ready. Choose based on your needs:
-- **MERN:** When you need backend control
-- **Firebase:** When you want managed services
-
+Firebase Hosting keeps release history (roll back in the console). Rules are versioned in git - deploy them with the
+frontend. For MERN, keep the previous `dist/` build and a database backup before releases.

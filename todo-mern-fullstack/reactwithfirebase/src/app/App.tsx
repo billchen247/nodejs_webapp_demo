@@ -6,15 +6,19 @@
  * ===========================================================================
  */
 
+import { BrowserRouter } from "react-router";
 import { AuthProvider } from "./AuthContext.tsx";
 import { AppRouter } from "./router.tsx";
+import EmailVerificationBanner from "../components/auth/EmailVerificationBanner.tsx";
 import Header from "../components/layout/Header.tsx";
 
 export default function App() {
     return (
+        <BrowserRouter>
         <AuthProvider>
             <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
                 <Header />
+                <EmailVerificationBanner />
                 <main style={{ flex: 1 }}>
                     <AppRouter />
                 </main>
@@ -30,5 +34,6 @@ export default function App() {
                 </footer>
             </div>
         </AuthProvider>
+        </BrowserRouter>
     );
 }

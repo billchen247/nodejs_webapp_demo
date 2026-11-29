@@ -15,6 +15,8 @@ export interface User {
     email: string;
     role: string;
     createdAt: string;
+    emailVerified?: boolean;
+    providers?: string[];
 }
 
 export interface Todo {
@@ -73,4 +75,25 @@ export class AppError extends Error {
         super(message);
         this.name = "AppError";
     }
+}
+
+export const ERROR_REQUIRES_RECENT_LOGIN = "REQUIRES_RECENT_LOGIN";
+export const ERROR_MFA_CODE_REQUIRED = "MFA_CODE_REQUIRED";
+export const ERROR_CANCELLED = "CANCELLED";
+
+export interface MfaFactor {
+    uid: string;
+    displayName: string;
+    enrolledAt: string;
+}
+
+export interface TotpEnrollmentChallenge {
+    secretKey: string;
+    otpAuthUri: string;
+}
+
+export interface ReauthInput {
+    password?: string;
+    totpCode?: string;
+    useGoogle?: boolean;
 }

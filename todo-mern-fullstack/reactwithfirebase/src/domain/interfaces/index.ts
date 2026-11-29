@@ -20,6 +20,9 @@ import type {
     UpdateTodoInput,
     CreateProjectInput,
     UpdateProjectInput,
+    MfaFactor,
+    TotpEnrollmentChallenge,
+    ReauthInput,
 } from "../types/index.ts";
 
 export interface AuthService {
@@ -34,6 +37,7 @@ export interface AuthService {
     signInWithGoogle?(): Promise<User>;
     isEmailVerified?(): boolean;
     getAuthProvider?(): string;
+    subscribe?(listener: (user: User | null) => void): () => void;
 }
 
 export interface TodoRepository {
@@ -60,11 +64,12 @@ export interface AuthCapabilities {
 }
 
 export interface MfaService {
-    enrollTotp(user?: User): Promise<{ secret: string; qrCodeUrl: string }>;
-    verifyTotpEnrollment(user?: User, code?: string): Promise<void>;
-    verifyTotp(user?: User, code?: string): Promise<boolean>;
-    getEnrolledFactors(user?: User): Promise<string[]>;
-    unenrollTotp(user?: User): Promise<void>;
+    listFactors(): Promise<MfaFactor[]>;
+    startTotpEnrollment(): Promise<TotpEnrollmentChallenge>;
+    finishTotpEnrollment(code: string, displayName?: string): Promise<MfaFactor[]>;
+    unenrollFactor(factorUid: string): Promise<void>;
+    reauthenticate(input: ReauthInput): Promise<void>;
+    completeSignIn(resolver: unknown, code: string): Promise<User>;
 }
 
 export interface BackendServices {

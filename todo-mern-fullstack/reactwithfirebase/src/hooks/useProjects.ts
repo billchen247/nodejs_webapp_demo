@@ -1,61 +1,66 @@
 /* =============================================================================
- * src/hooks/useProjects.ts — Project CRUD hook
+ * src/hooks/useProjects.ts — Project CRUD hook (depends only on ProjectRepository)
  * =============================================================================
  *
  * @author Bill Chen
  * ===========================================================================
  */
 
-import { useEffect, useState } from "react";
-import type { Project } from "../domain/types/index.ts";
+import { useCallback, useEffect, useState } from "react";
+import type {
+    CreateProjectInput,
+    Project,
+    UpdateProjectInput,
+} from "../domain/types/index.ts";
 import { useAuth } from "./useAuth.ts";
 
 export function useProjects() {
     const { services } = useAuth();
     const [projects, setProjects] = useState<Project[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const loadProjects = async () => {
+    const loadProjects = useCallback(async () => {
         setIsLoading(true);
         setError(null);
         try {
-            const data = await services.projects.getProjects();
-            setProjects(data);
+            setProjects(await services.projects.getProjects());
         } catch (err) {
             setError((err as Error).message);
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [services]);
 
     useEffect(() => {
-        loadProjects();
+        void loadProjects();
+    }, [loadProjects]);
+
+    const createProject = useCallback(async (input: CreateProjectInput) => {
+        const project = await services.projects.createProject(input);
+        setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
+        return project;
+    }, [services]);
+
+    const updateProject = useCallback(async (id: string, input: UpdateProjectInput) => {
+        const updated = await services.projects.updateProject(id, input);
+        setProjects((prev) => prev.map((p) => (p.id === id ? updated : p)));
+        return updated;
+    }, [services]);
+
+    const deleteProject = useCallback(async (id: string) => {
+        await services.projects.deleteProject(id);
+        setProjects((prev) => prev.filter((p) => p.id !== id));
     }, [services]);
 
     return {
         projects,
         isLoading,
         error,
+        clearError: () => setError(null),
         loadProjects,
-        createProject: async (
-            input: Parameters<typeof services.projects.createProject>[0],
-        ) => {
-            const project = await services.projects.createProject(input);
-            setProjects([project, ...projects]);
-            return project;
-        },
-        updateProject: async (
-            id: string,
-            input: Parameters<typeof services.projects.updateProject>[1],
-        ) => {
-            const updated = await services.projects.updateProject(id, input);
-            setProjects(projects.map((p) => (p.id === id ? updated : p)));
-            return updated;
-        },
-        deleteProject: async (id: string) => {
-            await services.projects.deleteProject(id);
-            setProjects(projects.filter((p) => p.id !== id));
-        },
+        createProject,
+        updateProject,
+        deleteProject,
     };
 }

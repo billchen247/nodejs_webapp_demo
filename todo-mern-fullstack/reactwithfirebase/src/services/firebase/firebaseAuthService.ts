@@ -2,7 +2,10 @@
  * src/services/firebase/firebaseAuthService.ts — Auth adapter for Firebase
  * =============================================================================
  *
- * Uses Firebase Authentication for email/password and Google sign-in.
+ * Email/password, Google sign-in, verification, password reset. When the
+ * account has MFA enrolled, Firebase rejects the first factor with
+ * auth/multi-factor-auth-required; we surface that as MfaRequiredError and the
+ * user is NOT signed in until the MFA service resolves the second factor.
  *
  * @author Bill Chen
  * ===========================================================================
@@ -18,50 +21,47 @@ import {
     sendPasswordResetEmail,
     signInWithPopup,
     GoogleAuthProvider,
-    User as FirebaseUser,
+    getMultiFactorResolver,
     reload,
 } from "firebase/auth";
-import type { AuthService } from "../../domain/interfaces/index.ts";
+import { MfaRequiredError, type AuthService } from "../../domain/interfaces/index.ts";
 import type { User, RegisterInput, LoginInput } from "../../domain/types/index.ts";
 import { firebaseAuth } from "./firebaseConfig.ts";
+import { mapFirebaseError } from "./firebaseErrors.ts";
+import { mapFirebaseUser } from "./firebaseUserMapper.ts";
 
-function mapFirebaseUser(firebaseUser: FirebaseUser | null): User | null {
-    if (!firebaseUser) return null;
-    return {
-        id: firebaseUser.uid,
-        name: firebaseUser.displayName || "Unknown",
-        email: firebaseUser.email || "",
-        role: "student",
-        createdAt: firebaseUser.metadata?.creationTime
-            ? new Date(firebaseUser.metadata.creationTime).toISOString()
-            : new Date().toISOString(),
-    };
+function rethrow(err: unknown): never {
+    if ((err as { code?: string } | null)?.code === "auth/multi-factor-auth-required") {
+        throw new MfaRequiredError(getMultiFactorResolver(firebaseAuth, err as never));
+    }
+    throw mapFirebaseError(err);
+}
+
+function requireUser(user: User | null): User {
+    if (!user) throw new Error("Failed to map user");
+    return user;
 }
 
 export function createFirebaseAuthService(): AuthService {
     return {
         async register(input: RegisterInput): Promise<User> {
-            const result = await createUserWithEmailAndPassword(
-                firebaseAuth,
-                input.email,
-                input.password,
-            );
-            await updateProfile(result.user, { displayName: input.name });
-            await sendEmailVerification(result.user);
-            const mapped = mapFirebaseUser(result.user);
-            if (!mapped) throw new Error("Failed to map user");
-            return mapped;
+            try {
+                const result = await createUserWithEmailAndPassword(firebaseAuth, input.email, input.password);
+                await updateProfile(result.user, { displayName: input.name });
+                await sendEmailVerification(result.user);
+                return requireUser(mapFirebaseUser(result.user));
+            } catch (err) {
+                throw mapFirebaseError(err);
+            }
         },
 
         async login(input: LoginInput): Promise<User> {
-            const result = await signInWithEmailAndPassword(
-                firebaseAuth,
-                input.email,
-                input.password,
-            );
-            const mapped = mapFirebaseUser(result.user);
-            if (!mapped) throw new Error("Failed to map user");
-            return mapped;
+            try {
+                const result = await signInWithEmailAndPassword(firebaseAuth, input.email, input.password);
+                return requireUser(mapFirebaseUser(result.user));
+            } catch (err) {
+                return rethrow(err);
+            }
         },
 
         async logout(): Promise<void> {
@@ -69,12 +69,12 @@ export function createFirebaseAuthService(): AuthService {
         },
 
         async getCurrentUser(): Promise<User | null> {
-            return new Promise((resolve) => {
-                const unsubscribe = onAuthStateChanged(firebaseAuth, (user) => {
-                    unsubscribe();
-                    resolve(mapFirebaseUser(user));
-                });
-            });
+            await firebaseAuth.authStateReady();
+            return mapFirebaseUser(firebaseAuth.currentUser);
+        },
+
+        subscribe(listener) {
+            return onAuthStateChanged(firebaseAuth, (u) => listener(mapFirebaseUser(u)));
         },
 
         isAuthenticated(): boolean {
@@ -84,7 +84,11 @@ export function createFirebaseAuthService(): AuthService {
         async sendEmailVerification(): Promise<void> {
             const user = firebaseAuth.currentUser;
             if (!user) throw new Error("No user signed in");
-            await sendEmailVerification(user);
+            try {
+                await sendEmailVerification(user);
+            } catch (err) {
+                throw mapFirebaseError(err);
+            }
         },
 
         async reloadUser(): Promise<void> {
@@ -94,32 +98,32 @@ export function createFirebaseAuthService(): AuthService {
         },
 
         async signInWithGoogle(): Promise<User> {
-            const provider = new GoogleAuthProvider();
-            const result = await signInWithPopup(firebaseAuth, provider);
-            const mapped = mapFirebaseUser(result.user);
-            if (!mapped) throw new Error("Failed to map user");
-            return mapped;
+            try {
+                const result = await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+                return requireUser(mapFirebaseUser(result.user));
+            } catch (err) {
+                return rethrow(err);
+            }
         },
 
         isEmailVerified(): boolean {
-            const user = firebaseAuth.currentUser;
-            return user?.emailVerified ?? false;
+            return firebaseAuth.currentUser?.emailVerified ?? false;
         },
 
         getAuthProvider(): string {
             const user = firebaseAuth.currentUser;
             if (!user) return "none";
-            if (user.providerData.some((p) => p.providerId === "google.com")) {
-                return "google";
-            }
-            if (user.providerData.some((p) => p.providerId === "password")) {
-                return "email";
-            }
+            if (user.providerData.some((p) => p.providerId === "password")) return "email";
+            if (user.providerData.some((p) => p.providerId === "google.com")) return "google";
             return "unknown";
         },
 
         async sendPasswordReset(email: string): Promise<void> {
-            await sendPasswordResetEmail(firebaseAuth, email);
+            try {
+                await sendPasswordResetEmail(firebaseAuth, email);
+            } catch (err) {
+                throw mapFirebaseError(err);
+            }
         },
     };
 }

@@ -2,7 +2,9 @@
  * src/services/firebase/firebaseProjectRepository.ts — Project repository
  * =============================================================================
  *
- * Uses Cloud Firestore for project CRUD operations.
+ * Cloud Firestore path: users/{uid}/projects/{projectId}. Ownership is encoded
+ * in the path and enforced by firestore.rules. Timestamps are stored as ISO
+ * strings.
  *
  * @author Bill Chen
  * ===========================================================================
@@ -21,80 +23,77 @@ import {
 } from "firebase/firestore";
 import { firestore, firebaseAuth } from "./firebaseConfig.ts";
 import type { ProjectRepository } from "../../domain/interfaces/index.ts";
-import type { Project, CreateProjectInput, UpdateProjectInput } from "../../domain/types/index.ts";
+import {
+    AppError,
+    type Project,
+    type CreateProjectInput,
+    type UpdateProjectInput,
+} from "../../domain/types/index.ts";
+import { stripUndefined, toIsoString } from "../../utils/timestamps.ts";
 
-function mapFirestoreDoc(id: string, data: any): Project {
+function mapProjectDoc(id: string, data: Record<string, unknown>): Project {
     return {
         id,
-        name: data.name || "",
-        description: data.description || "",
-        createdAt: data.createdAt || new Date().toISOString(),
-        updatedAt: data.updatedAt || new Date().toISOString(),
+        name: typeof data.name === "string" ? data.name : "",
+        description: typeof data.description === "string" ? data.description : "",
+        createdAt: toIsoString(data.createdAt),
+        updatedAt: toIsoString(data.updatedAt),
     };
 }
 
+function requireUserId(): string {
+    const user = firebaseAuth.currentUser;
+    if (!user) throw new AppError("UNAUTHENTICATED", "Not authenticated");
+    return user.uid;
+}
+
 export function createFirebaseProjectRepository(): ProjectRepository {
-    const getUserId = () => {
-        const user = firebaseAuth.currentUser;
-        if (!user) throw new Error("Not authenticated");
-        return user.uid;
-    };
+    const projectsPath = (uid: string) => `users/${uid}/projects`;
 
     return {
         async getProjects(): Promise<Project[]> {
-            const userId = getUserId();
-            const q = query(
-                collection(firestore, `users/${userId}/projects`),
-                orderBy("createdAt", "desc"),
-            );
+            const uid = requireUserId();
+            const q = query(collection(firestore, projectsPath(uid)), orderBy("createdAt", "desc"));
             const snap = await getDocs(q);
-            return snap.docs.map((d) => mapFirestoreDoc(d.id, d.data()));
+            return snap.docs.map((d) => mapProjectDoc(d.id, d.data()));
         },
 
         async getProject(id: string): Promise<Project> {
-            const userId = getUserId();
-            const snap = await getDoc(
-                doc(firestore, `users/${userId}/projects/${id}`),
-            );
-            if (!snap.exists()) throw new Error("Project not found");
-            return mapFirestoreDoc(snap.id, snap.data());
+            const uid = requireUserId();
+            const snap = await getDoc(doc(firestore, projectsPath(uid), id));
+            if (!snap.exists()) throw new AppError("NOT_FOUND", "Project not found.");
+            return mapProjectDoc(snap.id, snap.data());
         },
 
         async createProject(input: CreateProjectInput): Promise<Project> {
-            const userId = getUserId();
+            const uid = requireUserId();
             const now = new Date().toISOString();
-            const ref = await addDoc(
-                collection(firestore, `users/${userId}/projects`),
-                {
-                    name: input.name,
-                    description: input.description || "",
-                    createdAt: now,
-                    updatedAt: now,
-                },
-            );
-            return mapFirestoreDoc(ref.id, {
-                name: input.name,
-                description: input.description || "",
+            const data = {
+                name: input.name.trim(),
+                description: (input.description ?? "").trim(),
                 createdAt: now,
                 updatedAt: now,
-            });
+            };
+            const ref = await addDoc(collection(firestore, projectsPath(uid)), data);
+            return mapProjectDoc(ref.id, data);
         },
 
         async updateProject(id: string, input: UpdateProjectInput): Promise<Project> {
-            const userId = getUserId();
-            const now = new Date().toISOString();
-            const ref = doc(firestore, `users/${userId}/projects/${id}`);
-            await updateDoc(ref, {
-                ...input,
-                updatedAt: now,
+            const uid = requireUserId();
+            const ref = doc(firestore, projectsPath(uid), id);
+            const patch = stripUndefined({
+                name: input.name?.trim(),
+                description: input.description?.trim(),
             });
+            await updateDoc(ref, { ...patch, updatedAt: new Date().toISOString() });
             const snap = await getDoc(ref);
-            return mapFirestoreDoc(snap.id, snap.data());
+            if (!snap.exists()) throw new AppError("NOT_FOUND", "Project not found.");
+            return mapProjectDoc(snap.id, snap.data());
         },
 
         async deleteProject(id: string): Promise<void> {
-            const userId = getUserId();
-            await deleteDoc(doc(firestore, `users/${userId}/projects/${id}`));
+            const uid = requireUserId();
+            await deleteDoc(doc(firestore, projectsPath(uid), id));
         },
     };
 }

@@ -1,288 +1,108 @@
-# Two-Factor Authentication & Multi-Factor Authentication
+# 2FA / MFA Learning Guide
 
-## Learning Objectives
+Concepts behind the TOTP feature in this project. No statistics are quoted here on purpose: figures about "percent of
+attacks blocked" are easy to get wrong and are not needed to understand the design. For what has been *verified* in this
+repository, see [TEST_RESULTS.md](TEST_RESULTS.md).
 
-This document explains what 2FA and MFA are, why they matter, and how they work.
+## 1. Authentication, authorization, email verification
 
----
+| Term | Question it answers | Example here |
+|---|---|---|
+| Authentication | Who are you? | Password, Google sign-in, TOTP code |
+| Authorization | What may you do? | Firestore rules: only `users/{your uid}/...`; MERN `requireAuth` |
+| Email verification | Do you control this address? | Firebase verification link; shown as a banner |
 
-## 1. Authentication Factors
+Email verification is **not** a second factor: it is done once, at registration, and does not challenge you at sign-in.
+(We do require a verified email before MFA enrollment, so a factor is not attached to an address nobody controls.)
 
-An **authentication factor** is a method to verify identity. The three main categories are:
+## 2. Factors
 
-### Something You Know
-- Passwords
-- PIN codes
-- Security questions
-- Passphrases
+A factor is a *category* of evidence:
 
-### Something You Have
-- Physical keys
-- Hardware tokens
-- Authenticator apps
-- Smartphones
+- **Knowledge** - something you know (password, PIN).
+- **Possession** - something you have (phone with an authenticator app, hardware key).
+- **Inherence** - something you are (fingerprint, face).
 
-### Something You Are
-- Fingerprints
-- Face recognition
-- Iris scanning
-- Voice recognition
+**1FA** = one factor (password only). **2FA** = exactly two factors from different categories. **MFA** = two or more.
+2FA is a special case of MFA; Firebase's feature is called "multi-factor authentication" and this project enrolls one
+TOTP factor (a possession factor) on top of the password (knowledge).
 
----
+### Two passwords is not 2FA
 
-## 2. Single-Factor vs. Multi-Factor Authentication
+A password plus a "security answer" or a second password are both *knowledge*. A phisher who tricks you into typing one
+can ask for the other. The value of MFA comes from the factors failing independently: stealing a password database does
+not give an attacker your phone.
 
-### Single-Factor Authentication (1FA)
-- Uses **only one factor** to verify identity
-- Example: password only
-- Vulnerable if that one factor is compromised
+## 3. SMS codes vs. authenticator apps (TOTP)
 
-### Multi-Factor Authentication (MFA)
-- Uses **two or more factors** from different categories
-- Example: password + authenticator app code
-- Much more secure because an attacker needs to compromise multiple factors
+| | SMS code | TOTP (authenticator app) |
+|---|---|---|
+| Secret travels over | The phone network, each login | Nowhere after enrollment (shared once via QR) |
+| Typical weaknesses | SIM swapping, number reassignment, interception, delivery failures | Phishing (a real-time proxy can relay a code), device loss, malware on the phone |
+| Needs signal / cost | Yes / per-message cost | No / free |
+| Firebase support | Phone MFA (billing, region/abuse limits) | TOTP via Identity Platform |
 
----
+Neither is phishing-proof. Hardware keys / passkeys (WebAuthn) are stronger against phishing but are not supported as a
+Firebase second factor, so they are out of scope.
 
-## 3. Two-Factor Authentication (2FA)
+## 4. How TOTP works
 
-**2FA is a specific type of MFA that uses exactly two factors.**
+1. At enrollment the server and your app share a random **secret** (the QR code encodes it, usually as an `otpauth://` URI).
+2. Both sides compute `HMAC(secret, floor(unix_time / 30))` and truncate it to 6 digits (RFC 6238, built on RFC 4226).
+3. At sign-in you type the current code. The server computes the same value for the current (and slightly adjacent) time
+   steps and compares.
 
-- **First factor:** Something you know (password)
-- **Second factor:** Something you have (authenticator app) or something you are (biometric)
+Consequences worth discussing in class:
 
-**Important:** Two passwords or two security questions are NOT 2FA. The factors must be from different categories.
+- The secret is as sensitive as a password. It is shown **once**, held in memory during enrollment, and never stored in
+  Firestore by this app. Do not screenshot the QR code into a shared folder.
+- Codes depend on the clock; a phone with a wrong clock produces invalid codes.
+- A code is valid for a short window, so a stolen code is only useful immediately - but a phishing proxy works immediately.
+- Brute force: 10^6 possibilities; the provider must rate-limit. That is the provider's job, not ours.
 
----
+## 5. MFA in this project's sign-in flow
 
-## 4. Why MFA Matters
+Password success is **not** a session when MFA is on. Firebase throws `auth/multi-factor-auth-required`; our adapter turns it
+into `MfaRequiredError` carrying the SDK *resolver*; `AuthContext` parks it as `pendingMfa` and keeps the user
+unauthenticated until `completeMfaSignIn` succeeds. See [AUTHENTICATION_FLOW_DIAGRAMS.md](AUTHENTICATION_FLOW_DIAGRAMS.md).
+Because Firebase enforces the second step on the server side, a student who edits the React code cannot skip it.
 
-### Password Vulnerabilities
+## 6. Recovery: the hard part
 
-Passwords alone have weaknesses:
-- Weak passwords are easy to guess
-- Compromised passwords leak in data breaches
-- Phishing can capture passwords
-- Users reuse passwords across websites
+Firebase TOTP has **no recovery codes**. If a user loses the phone:
 
-### How MFA Helps
+- They cannot sign in with the password alone (that is the point).
+- Recovery means a human/administrative process outside the app: verify identity out-of-band, then an administrator removes
+  the factor (Admin SDK or console), after which the user can sign in and re-enroll.
+- Recommendations for a real product: enroll a second factor (Firebase allows several), tell users to keep the
+  authenticator backed up/synced, and write a support procedure. Weak recovery (for example "email us and we'll turn it
+  off") makes MFA only as strong as the recovery path.
+- This project deliberately has **no** frontend bypass or "skip MFA" button.
 
-Even if an attacker gets your password, they still cannot log in without the second factor:
-- Leaked password + no access to authenticator app = no entry
-- Password + stolen authenticator app + no access to recovery codes = no entry
+## 7. Reauthentication
 
-### Statistics
-- MFA reduces account takeover attacks by ~99.9%
-- Password-only accounts are 50x more likely to be compromised than MFA-protected accounts
+Sensitive actions (enrolling or removing a factor, changing credentials) require a recent login. Firebase raises
+`auth/requires-recent-login`; the UI shows a reauthentication dialog (password, or Google popup; plus a TOTP code if
+a factor is enrolled), then retries the original action once (`useReauthRetry`).
 
----
+## 8. MFA availability by backend
 
-## 5. Common MFA Methods
+| | MERN backend | Firebase |
+|---|---|---|
+| MFA | None. The backend is unchanged, and adding MFA there would be a new server feature (secret storage, verification, rate limiting, recovery) | TOTP |
 
-### SMS/Text Message Verification
-**How it works:**
-1. User logs in with password
-2. System sends a code via SMS
-3. User enters the code
+The UI states this instead of showing broken controls.
 
-**Advantages:**
-- Easy to understand
-- No special app needed
-- Works on any phone
+## 9. Setup requirements (real project)
 
-**Limitations:**
-- SMS can be intercepted (less secure than TOTP)
-- Requires cellular service
-- Vulnerable to SIM swapping attacks
-- Dependent on carrier reliability
+TOTP needs Identity Platform (billing account) and the TOTP provider enabled under Authentication -> Settings ->
+Multi-factor authentication. Check Google's current documentation and pricing before enabling. The local Auth emulator
+cannot emulate TOTP, so this feature requires the manual procedure in
+[MFA_MANUAL_TEST_PROCEDURE.md](MFA_MANUAL_TEST_PROCEDURE.md).
 
-### Authenticator Applications
+## Discussion questions
 
-**How it works:**
-1. User scans QR code from app/website
-2. Authenticator app generates time-based codes
-3. User enters the code
-
-**Common apps:**
-- Google Authenticator
-- Microsoft Authenticator
-- Authy
-- 1Password
-- LastPass Authenticator
-
-**Advantages:**
-- More secure than SMS
-- Works offline
-- Codes change every 30 seconds
-- Can't be intercepted
-
-**Limitations:**
-- If user loses phone, they lose access
-- Requires the app to be installed
-- Codes expire quickly
-- Requires recovery codes for account recovery
-
-### Push Notifications
-
-**How it works:**
-1. User logs in with password
-2. System sends push notification to authorized app
-3. User approves notification
-
-**Advantages:**
-- Very user-friendly
-- Fast
-- Can't be guessed
-
-**Limitations:**
-- Requires app installation
-- Phone must have signal
-- Vulnerable to compromise if app is hacked
-
----
-
-## 6. Time-Based One-Time Passwords (TOTP)
-
-TOTP is the standard used by most authenticator apps.
-
-### How TOTP Works
-
-**Setup:**
-1. Server generates a secret key
-2. QR code encodes the secret + account info
-3. User scans QR with authenticator app
-4. App stores the secret locally
-
-**Authentication:**
-1. App generates a 6-digit code using:
-   - The stored secret
-   - Current time (synced with server)
-   - Special algorithm (HMAC-SHA1)
-2. Code changes every 30 seconds
-3. User enters code when prompted
-4. Server verifies using the same algorithm
-
-**Why it's secure:**
-- Secret never leaves the authenticator app
-- Codes expire in 30 seconds
-- Server can't predict the next code without the secret
-- Each code can only be used once (or within a small time window)
-
-### TOTP Implementation Standards
-
-- Defined in RFC 6238
-- 6 digits (sometimes 8)
-- 30-second validity window
-- Uses HMAC-SHA1 algorithm
-- Uses current Unix timestamp
-
----
-
-## 7. MFA Recovery & Account Lockout Risks
-
-### What Happens When Users Lose Their Authenticator?
-
-**Scenarios:**
-- Phone is stolen
-- Phone is broken or lost
-- App is uninstalled
-- Authenticator app crashes
-
-**Without Recovery Plan:**
-- User is locked out of their account
-- Cannot access any data
-- Difficult to prove identity
-
-**With Recovery Plan:**
-- Recovery codes (10-16 single-use codes generated during enrollment)
-- Backup authenticators
-- Support ticket process
-- Identity verification
-
-### Recovery Code Best Practices
-
-1. **Generated at enrollment time** — before MFA is active
-2. **Stored securely by user** — printed, saved in password manager, etc.
-3. **Used once only** — each code works exactly once
-4. **Properly secured** — treated like passwords
-5. **Replacement codes issued** — if user uses a code, they can request new ones
-
-### Why This Matters
-
-- Recovery codes are the last line of defense
-- Weak recovery process = users get locked out permanently
-- Too easy recovery process = attackers bypass MFA
-- Balance is critical
-
----
-
-## 8. MFA vs. Email Verification
-
-### Email Verification
-
-**What it is:**
-- Confirms the email address is valid
-- Usually done once at registration
-
-**Security level:**
-- Not MFA (only 1 factor)
-- Useful for account validity, not authentication
-
-**Use cases:**
-- Confirming new registrations
-- Resetting passwords (via email link)
-
-### MFA
-
-**What it is:**
-- Required for every login
-- Uses 2+ factors
-
-**Security level:**
-- Much more secure
-
-**Use cases:**
-- Protecting sensitive accounts
-- Meeting compliance requirements
-- High-security applications
-
----
-
-## 9. MFA in This Application
-
-### MERN Backend
-- Not implemented (backend intentionally kept unchanged)
-- Password-based authentication only
-- Students can study existing implementation
-
-### Firebase Backend
-- Implemented with TOTP authenticator apps
-- Optional enrollment (not required during registration)
-- Accessible from Security Settings page
-- Recovery codes generated during enrollment
-
----
-
-## 10. Summary
-
-| Concept | Explanation |
-|---------|-------------|
-| **1FA** | One authentication factor (usually password) |
-| **2FA** | Exactly two factors from different categories |
-| **MFA** | Two or more factors |
-| **TOTP** | Time-based code generator (30-second window) |
-| **Recovery Codes** | Backup codes for account recovery |
-| **Email Verification** | Confirms email is valid (not MFA) |
-| **Authenticator App** | Generates TOTP codes locally |
-| **SIM Swap Attack** | Attacker steals phone number, intercepts SMS |
-| **Account Lockout** | User can't access account (needs recovery) |
-
----
-
-## References
-
-- RFC 6238: TOTP (https://tools.ietf.org/html/rfc6238)
-- NIST SP 800-63B: Authentication Guidelines
-- Firebase MFA Documentation: https://firebase.google.com/docs/auth/mfa
-- OWASP: Authentication Cheat Sheet
-
+1. Why is "password + email link" not obviously 2FA? Which categories does each prove?
+2. Why does the app hold `pendingMfa` instead of a `mfaRequired` flag on a signed-in user?
+3. What is the weakest link in your recovery process, and who can exploit it?
+4. Which attacks does TOTP stop, and which does it not?

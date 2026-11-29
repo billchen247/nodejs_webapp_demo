@@ -1,183 +1,56 @@
-# User Experience (UX) Evaluation
+# UX Evaluation
 
-**Author:** Bill Chen  
-**Date:** November 2026  
-**Status:** To be completed with user testing
+**Method:** heuristic review (Nielsen's heuristics) by inspecting the code and the rendered flows exercised by component and
+Playwright tests. **No user study was run; no participant data, task times or satisfaction scores exist.** Anything below
+is an inspection finding or a hypothesis to test, not a measured result. No assistive-technology testing was done.
 
-## Login Experience
+## Findings by flow
 
-### MERN Backend
+| Flow | Observed in code/tests | Issue / risk | Severity |
+|---|---|---|---|
+| Register (Firebase) | Verification email sent, banner explains next step, "I have verified" refresh | Users may not notice the banner; spam-folder guidance not shown | Low |
+| Register (MERN) | Server validation errors (`details[].message`) shown on the form | Messages come from the backend wording | Low |
+| Login | Generic friendly errors, loading state, disabled submit while pending | - | - |
+| **MERN reload** | Reload logs the user out (token only in memory) | **High** friction; users lose their place every refresh and every 15 minutes. A direct consequence of the documented deviation | High |
+| Google sign-in | Popup, cancel handled with a message | Popup blockers; account-exists-with-different-credential has no linking flow | Medium |
+| Password reset | Dedicated page, neutral confirmation | - | Low |
+| MFA enrollment | Steps: verify email -> start -> QR + manual key -> code. Reauth dialog when needed | Many steps; users unfamiliar with authenticator apps need guidance (the page should link to an explainer). Not user-tested | Medium |
+| MFA sign-in | Separate `/login/mfa`, digits-only input, cancel returns to login | No recovery path in-app (Firebase has no recovery codes); user who lost the phone is stuck | High (inherent) |
+| MFA removal | Confirmation + reauth | Two prompts in a row may feel heavy but are intentional | Low |
+| Todos/projects | Loading, empty and error states exist; optimistic duplicates were fixed | No undo for delete | Low |
+| MERN account page | Explains that MFA is not available instead of hiding it | - | - |
+| Not found / guards | Redirects to login and back | - | - |
 
-**Flow:**
-1. User enters email and password on login page
-2. Click "Log In"
-3. If successful: Redirect to dashboard
-4. If unsuccessful: Show error message (email or password)
+## Heuristic notes
 
-**UX Issues to Evaluate:**
-- [ ] Error messages are clear (e.g., "Invalid email or password" is vague)
-- [ ] Loading state is visible while request is processing
-- [ ] Form is accessible (labels, keyboard navigation)
-- [ ] Mobile responsiveness (form fits on small screens)
+- Visibility of system status: loading and pending states are present on forms and lists.
+- Error prevention: confirmation dialogs for destructive MFA actions; none for deleting todos.
+- Consistency: both providers share the same pages; only capability-gated sections differ.
+- Accessibility (inspection only): form fields use labels (`FormField`), status messages use roles intended for screen
+  readers; contrast, focus order, and keyboard-only operation were **not** audited with tools or people.
+- Security vs usability trade-off: reauthentication and MFA add steps by design.
 
-### Firebase Backend
+## Student usability checklist (to run with 3-5 classmates)
 
-**Additional Features:**
-- [ ] Google sign-in button (SSO)
-- [ ] "Forgot password" link to reset flow
-- [ ] Email verification after sign-up
+Give each participant the task without hints; note time, errors and quotes. Do **not** use real accounts or real
+authenticator secrets for your own real accounts.
 
-**UX Questions:**
-- [ ] Is Google sign-in placement clear?
-- [ ] Does password reset email arrive promptly?
-- [ ] Is email verification step intuitive?
+- [ ] Register with email/password (Firebase emulator). Did they find the verification message?
+- [ ] Sign in with Google (emulator). Any confusion about the popup?
+- [ ] Reset a password. Did they understand the confirmation message?
+- [ ] Create, complete, edit and delete a todo; create a project and add items.
+- [ ] (Real test project only) Enroll TOTP: could they scan the QR, and what did they do when the code was rejected?
+- [ ] (Real test project only) Sign in with MFA; what do they expect when they have no phone?
+- [ ] Switch `VITE_BACKEND` to `mern`: did anyone notice what changed? What did they think when a reload logged them out?
+- [ ] Keyboard only: can every form be completed with Tab/Enter?
+- [ ] Screen reader (VoiceOver/NVDA): are errors announced?
+- [ ] Questions: What was the most confusing step? Where did you feel unsafe or safe? Rate each flow 1-5 (record raw numbers; do not infer percentages from 3-5 people).
 
-## Registration Experience
+Record results in a new file (for example `docs/UX_STUDY_RESULTS.md`) so measured data stays separate from this inspection.
 
-**Common Issues:**
-- [ ] Password validation feedback (e.g., "min 8 chars" shown while typing)
-- [ ] Success message after registration (e.g., "Account created, redirecting...")
-- [ ] Duplicate email error (e.g., "This email is already registered")
+## Top recommendations
 
-## Dashboard
-
-**Elements to Evaluate:**
-- [ ] Summary of todos/projects displays correctly
-- [ ] Quick navigation buttons are discoverable
-- [ ] Welcome message feels personalized
-- [ ] Backend provider is clearly displayed
-
-## Todo CRUD
-
-**Create:**
-- [ ] Adding a new todo is intuitive (input + button)
-- [ ] Success feedback (todo appears at top of list)
-- [ ] Error handling (network error, validation)
-
-**Read:**
-- [ ] Todo list loads immediately or shows loading state
-- [ ] Empty state message is helpful
-- [ ] Todos are ordered by creation date (newest first)
-
-**Update:**
-- [ ] Checkbox toggle updates immediately
-- [ ] Visual feedback (strikethrough for completed)
-- [ ] Can edit title inline or via form
-
-**Delete:**
-- [ ] Delete button is visible but not accidentally triggerable
-- [ ] Confirmation or undo option (if desired)
-- [ ] Item disappears after deletion
-
-## Project CRUD
-
-**Similar to Todos:**
-- [ ] Create form allows name and description
-- [ ] Project list displays with descriptions
-- [ ] Clicking project navigates to detail page
-- [ ] Edit page has back button
-
-## MFA (Firebase Only)
-
-**Enrollment:**
-- [ ] Clear instructions for enabling MFA
-- [ ] QR code is scannable and displays correctly
-- [ ] Fallback manual entry of secret key
-- [ ] Verification code input provides feedback
-
-**Sign-In:**
-- [ ] After password, user is prompted for MFA code
-- [ ] Correct code completes sign-in
-- [ ] Invalid code shows error without signing out
-- [ ] Code expiry doesn't confuse user
-
-**Unenrollment:**
-- [ ] Warning: "Are you sure?" before disabling
-- [ ] Requires reauthentication (clear why)
-
-## Account Settings
-
-**Profile View:**
-- [ ] User info (name, email) displays clearly
-- [ ] Join date is readable (formatted date, not timestamp)
-
-**Security:**
-- [ ] MFA status visible
-- [ ] Clear buttons to manage settings
-- [ ] Log out button is prominent
-
-## Error Handling
-
-**Network Errors:**
-- [ ] Connection timeout shows helpful message
-- [ ] User can retry (not stuck)
-- [ ] No cryptic HTTP status codes shown
-
-**Authentication Errors:**
-- [ ] Invalid credentials show friendly message
-- [ ] Session expired redirects to login
-- [ ] "Access denied" explains why (todo doesn't exist, not owned, etc.)
-
-**Form Validation:**
-- [ ] Required fields are marked
-- [ ] Error messages appear near invalid input
-- [ ] User can correct and resubmit
-
-## Accessibility
-
-- [ ] Form labels are associated with inputs
-- [ ] Keyboard navigation works (Tab through form)
-- [ ] Color alone doesn't convey meaning (error state)
-- [ ] Loading text visible (not just spinner)
-- [ ] Links are distinguishable from text
-
-## Mobile Experience
-
-- [ ] Form inputs are sized for touch
-- [ ] Buttons are at least 44px × 44px
-- [ ] Text is readable without zoom
-- [ ] Layout reflows (not truncated)
-
-## Performance
-
-- [ ] Initial load time acceptable
-- [ ] Actions respond immediately (button click)
-- [ ] Network latency doesn't block UI
-- [ ] List scroll is smooth (< 100 items)
-
-## Consistency
-
-- [ ] Button labels consistent (Log In vs Login)
-- [ ] Color scheme consistent (primary, danger, success)
-- [ ] Error message style uniform
-- [ ] Font sizes and spacing predictable
-
-## Student Feedback (Desired)
-
-After using the application, students should answer:
-
-1. **Was authentication flow intuitive?** (1-5 scale)
-2. **Did you understand the difference between MERN and Firebase?** (yes/no/somewhat)
-3. **Was MFA setup confusing?** (1-5 scale, lower = less confusing)
-4. **Any error messages you didn't understand?** (free text)
-5. **What would you improve?** (free text)
-
-## Known Limitations
-
-- 🔸 No "forgot password" for MERN (backend doesn't support)
-- 🔸 No email verification UI for MERN
-- 🔸 No SMS MFA (TOTP only)
-- 🔸 No passkey/WebAuthn (future enhancement)
-
-## Recommendations
-
-1. **Polish error messages:** Be specific, not vague
-2. **Add success toasts:** "Todo created!", "Settings saved"
-3. **Provide loading states:** Show spinners on network requests
-4. **Mobile-first:** Test on actual mobile devices, not just browser resize
-5. **Accessibility audit:** Use aXe or similar tool
-6. **User testing:** Show to 3-5 actual users; observe without guidance
-
----
-
-**Testing Results:** To be added after UX testing.
+1. Make the backend honour the cookie so MERN sessions survive reload (outside this project's scope).
+2. Add a short "what is an authenticator app" explainer and a recovery warning on the MFA enrollment page.
+3. Add account linking for the Google/password conflict.
+4. Run the checklist above and replace hypotheses with data.

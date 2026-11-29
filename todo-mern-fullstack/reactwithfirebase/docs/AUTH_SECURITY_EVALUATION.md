@@ -1,119 +1,89 @@
-# Authentication Security Evaluation
+# Authentication & Data-Access Security Evaluation
 
-**Author:** Bill Chen  
-**Date:** November 2026  
-**Status:** To be completed with test results
+Scope: the React app in this folder, the **unchanged** MERN backend (`../backend`), and the Firebase configuration
+(Auth, Firestore, `firestore.rules`). This is a code-inspection and test-based review by the project authors, not an
+independent penetration test. Test counts live only in [TEST_RESULTS.md](TEST_RESULTS.md). Nothing here claims the system
+is "secure"; it lists what is protected, what is not, and what was not checked.
 
-## Overview
+## 1. MERN provider
 
-This document evaluates the authentication security of the todo application supporting both MERN and Firebase backends.
+### How it actually works (verified by integration tests against the real backend)
 
-## MERN Backend Evaluation
+- Login returns a 15-minute HS256 JWT as an HttpOnly cookie (`token`) **and** as an `X-Auth-Token` response header.
+- `requireAuth` authenticates **only** from the `X-Auth-Token` request header. A request with only the cookie gets `401`.
+- Cookie: `httpOnly`, `sameSite: "lax"`, `secure` only when `NODE_ENV=production`.
 
-### Cookie-Based Authentication
+### Consequences for the React client
 
-- ✅ **HttpOnly Cookie:** The JWT is stored in an HttpOnly cookie, making it inaccessible to JavaScript
-- ✅ **SameSite=Lax:** Prevents cross-site request forgery attacks
-- ✅ **React Best Practice:** React never reads, stores, or attaches the JWT manually
-- ✅ **withCredentials:** Axios configured to send cookies automatically
-- ✅ **Credential Header Ignored:** React ignores the `X-Auth-Token` response header
+| Topic | Finding |
+|---|---|
+| Token storage | Held in a module variable in `src/services/mern/apiClient.ts`. Not in `localStorage`/`sessionStorage`, so it is not persisted and not readable by other tabs. |
+| Exposure to XSS | Any script running in the page can still call the API (it can use the in-memory token via the app's own client, or read it from the response header of its own request). HttpOnly protection does **not** apply to the header token. Mitigation is preventing XSS (React escapes by default; the app uses no `dangerouslySetInnerHTML`; there is no CSP configured by this project - add one at the host). |
+| Session lifetime | 15 minutes, no refresh endpoint is used. A **page reload loses the session** immediately. Users must log in again. This is a usability cost of the deviation, not a security feature. |
+| CSRF | Because authentication is by custom header (not by the cookie), a cross-site form post cannot authenticate. The cookie is therefore not usable as a CSRF vector against protected routes. |
+| CORS | The backend allows a configured origin with credentials; deployment must set it to the exact frontend origin. |
+| Transport | Needs HTTPS in production, otherwise the token is exposed on the network. Not verified here (no real deployment). |
 
-### Known Vulnerabilities
+### Backend gaps found (not fixed - the backend must not be modified)
 
-#### 1. **IDOR (Insecure Direct Object Reference)**
-- **Issue:** Endpoints `/api/todos/:id`, `/api/projects/:id` have no owner verification
-- **Impact:** Any authenticated user can read, update, or delete another user's todos/projects
-- **Example:** User A can call `PATCH /api/todos/B's-todo-id` and modify it
-- **Status:** Existing backend behavior — not addressed in React app
-- **Mitigation:** Backend needs to add ownership checks in route handlers
+1. **No ownership check on `/:id` routes.** A second authenticated user can read (200), patch (200) and delete (204)
+   another user's todo or project by id. List and create are owner-scoped. This is a classic *broken object level
+   authorization* flaw; the mitigation is "ids are unguessable ObjectIds", which is obscurity, not authorization. Recorded
+   by a labelled integration test, which must be updated if the backend is ever fixed.
+2. The OpenAPI document and the cookie suggest cookie auth works; it does not.
+3. No MFA, no email verification, no password reset, no account lockout observed in the API surface we integrated with.
+4. Passwords are hashed with scrypt per the backend's design (not independently audited here).
 
-#### 2. **Missing CSRF Protection**
-- **Issue:** Backend has no CSRF token validation
-- **Mitigation:** SameSite=Lax provides incidental protection for same-site requests
-- **Risk:** Cross-site POST requests from other sites cannot read the response due to CORS
+## 2. Firebase provider
 
-### Session Management
+### Strengths
 
-- **Duration:** 15 minutes (JWT_LIFETIME_SECONDS)
-- **On Expiry:** Backend returns 401; React redirects to login
-- **On Logout:** Cookie cleared; React state reset
+- Passwords and sessions are handled by Firebase Authentication; the app never stores passwords or Firebase tokens itself.
+- **Authorization is in `firestore.rules`**, enforced by Google's servers regardless of what the client code does:
+  - ownership is structural: only `users/{userId}/...` where `request.auth.uid == userId`;
+  - todos/projects whitelist exact keys, check types and string sizes, and `createdAt` cannot change;
+  - everything else is denied by default.
+  - 11 rules tests run in the Firestore emulator (cross-user read/write denied, unauthenticated denied, invalid fields denied, etc.; see TEST_RESULTS).
+- Email verification, password reset and Google sign-in use Firebase's flows rather than custom code.
+- TOTP MFA is enforced server-side (see [MFA_SECURITY_EVALUATION.md](MFA_SECURITY_EVALUATION.md)).
 
-## Firebase Authentication Evaluation
+### Limitations and risks
 
-### Account Security
+| Item | Notes |
+|---|---|
+| Rules are only as good as their tests | 11 tests cover the main paths, not every edge (for example, map/array fields, very large batches). |
+| Email verification is not enforced by rules | An unverified user can use the app's data. If your product requires verified emails, add `request.auth.token.email_verified == true` to the rules. We chose not to, so the registration flow stays usable. |
+| Firebase API key in the bundle | Normal for Firebase web apps; it identifies the project and is not a secret. Protection comes from rules, authorized domains and (optionally) App Check - **App Check is not configured**. |
+| Brute-force / abuse | Handled by Firebase's built-in limits; not tested here. |
+| Account enumeration | Firebase's "email enumeration protection" setting is a console option; check it for a real project. |
+| Google sign-in | Verified only against the emulator's fake popup, not against real Google. |
+| Account linking | A user who registered with email/password and then uses Google with the same address gets `account-exists-with-different-credential`; the UI shows a message but does not implement linking. |
 
-- ✅ **No Credentials in React:** Firebase SDK manages all tokens (refresh tokens stored securely)
-- ✅ **Automatic Token Refresh:** SDK handles expired token renewal
-- ✅ **Email Verification:** Optional; can be enforced in security rules
-- ✅ **Password Reset:** Built-in flow with email verification
+## 3. Frontend guards are not security
 
-### Firestore Security Rules
+`ProtectedRoute`/`PublicOnlyRoute` redirect based on client state. Anyone can modify or bypass client code. They improve
+UX only. The real controls are `requireAuth` (MERN, with the ownership gap above) and Firestore rules / Firebase Auth.
 
-- ✅ **User Ownership:** Rules enforce `request.auth.uid == userId` before any access
-- ✅ **Field Validation:** Rules validate `title` length, `completed` type, etc.
-- ✅ **No IDOR:** Firestore paths include user ID; cross-user access is blocked at the database level
+## 4. Other client-side considerations
 
-### MFA Implementation
+- Error messages are mapped to user-friendly text (`firebaseErrors.ts`); raw SDK errors are not shown. Login errors avoid
+  stating whether the email or password was wrong (as far as each backend permits).
+- No secrets are in the repo except placeholder values; `.env` is git-ignored. `test-results/` and `playwright-report/`
+  should also be added to `.gitignore` (they currently are not).
+- Dependencies were not audited with a vulnerability scanner as part of this work (`npm audit` not recorded).
 
-- ✅ **TOTP:** Time-based One-Time Password via authenticator app
-- ✅ **Firebase-Enforced:** MFA challenge is enforced by Firebase, not bypassed in frontend
-- ✅ **Recovery Consideration:** ⚠️ Lost authenticator without recovery codes = account lockout
+## 5. What was not verified
 
-## Cross-Provider Comparison
+- Real Firebase project behaviour of rules (only emulator), real Google sign-in, real email delivery.
+- TOTP MFA end to end (see TEST_RESULTS).
+- Any deployment over HTTPS, security headers, CSP, rate limiting.
+- No third-party review or penetration test.
 
-| Aspect | MERN | Firebase |
-|--------|------|----------|
-| Token Storage | HttpOnly Cookie | Firebase SDK (secure) |
-| Backend Auth | Manual implementation | Managed service |
-| Authorization | IDOR vulnerability | Firestore Rules enforce |
-| Session Mgmt | 15-min JWT expiry | Automatic refresh |
-| MFA | Not implemented | TOTP |
-| Email Verification | Manual | Built-in |
-| Data Encryption | HTTPS only | HTTPS + encryption at rest |
+## 6. Recommendations (priority order)
 
-## Frontend Security
-
-### Route Protection
-
-- ✅ **Protected Routes:** Redirect unauthenticated users to login
-- ⚠️ **Frontend Only:** Route guards are UI convenience, not security
-- ✅ **Backend Enforces:** Both backends return 401 for protected resources
-
-### Sensitive Data
-
-- ✅ **No Secrets in Code:** API keys are environment variables only
-- ✅ **No Console Logging:** Auth tokens never logged
-- ⚠️ **Firebase Config Public:** API key exposure is low-risk (domain-restricted by default)
-
-## Recommendations
-
-### For MERN Backend
-
-1. **Fix IDOR immediately:** Add ownership checks in `/api/todos/:id` and `/api/projects/:id` routes
-2. **Enable CSRF token:** Add CSRF protection for state-changing requests
-3. **Rate limiting:** Prevent brute-force attacks on login
-
-### For Firebase
-
-1. **Enforce email verification:** Require verified email for account creation
-2. **Document MFA recovery:** Explain recovery codes during enrollment
-3. **Monitor suspicious activity:** Log sign-in attempts for analysis
-
-### For Both
-
-1. **HTTPS in production:** Enforce secure cookie transmission
-2. **Rotate secrets regularly:** Regenerate JWT_SECRET and Firebase keys
-3. **Monitor auth events:** Log successful and failed login attempts
-4. **Test breach scenarios:** Verify handling of compromised credentials
-
-## Conclusion
-
-**MERN:** Traditional but requires careful backend configuration. The existing IDOR vulnerability is a significant security concern.
-
-**Firebase:** Managed solution reduces backend security burden. MFA and Firestore rules provide strong protections at the application layer.
-
-Both solutions are production-ready with proper deployment configuration.
-
----
-
-**Test Results:** To be added after test suite execution.
+1. Fix the backend's `/:id` ownership checks (outside this project's scope).
+2. Have the backend honour the HttpOnly cookie, then remove the in-memory token from the client (this also restores
+   reload persistence).
+3. Serve over HTTPS with a CSP; set cookie `secure` via `NODE_ENV=production`.
+4. For Firebase: enable App Check, email-enumeration protection, require verified email in rules if the product needs it.
+5. Run `npm audit` and keep Firebase SDK updated.

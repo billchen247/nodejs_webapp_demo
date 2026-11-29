@@ -6,8 +6,9 @@
  * ===========================================================================
  */
 
-import { BrowserRouter, Routes, Route, Navigate } from "react-router";
-import { useAuth } from "./AuthContext.tsx";
+import { Routes, Route } from "react-router";
+import ProtectedRoute from "../components/common/ProtectedRoute.tsx";
+import PublicOnlyRoute from "../components/common/PublicOnlyRoute.tsx";
 import LoginPage from "../pages/LoginPage.tsx";
 import RegisterPage from "../pages/RegisterPage.tsx";
 import DashboardPage from "../pages/DashboardPage.tsx";
@@ -16,32 +17,14 @@ import ProjectsPage from "../pages/ProjectsPage.tsx";
 import ProjectDetailsPage from "../pages/ProjectDetailsPage.tsx";
 import AccountPage from "../pages/AccountPage.tsx";
 import SecuritySettingsPage from "../pages/SecuritySettingsPage.tsx";
+import PasswordResetPage from "../pages/PasswordResetPage.tsx";
+import MfaChallengePage from "../pages/MfaChallengePage.tsx";
+import MfaEnrollmentPage from "../pages/MfaEnrollmentPage.tsx";
 import NotFoundPage from "../pages/NotFoundPage.tsx";
-
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-    const { isAuthenticated, isLoading } = useAuth();
-
-    if (isLoading) {
-        return <div className="loading">Loading...</div>;
-    }
-
-    return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
-}
-
-function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
-    const { isAuthenticated, isLoading } = useAuth();
-
-    if (isLoading) {
-        return <div className="loading">Loading...</div>;
-    }
-
-    return !isAuthenticated ? <>{children}</> : <Navigate to="/dashboard" replace />;
-}
 
 export function AppRouter() {
     return (
-        <BrowserRouter>
-            <Routes>
+        <Routes>
                 <Route
                     path="/login"
                     element={
@@ -59,13 +42,16 @@ export function AppRouter() {
                     }
                 />
                 <Route
-                    path="/dashboard"
+                    path="/login/mfa"
                     element={
-                        <ProtectedRoute>
-                            <DashboardPage />
-                        </ProtectedRoute>
+                        <PublicOnlyRoute>
+                            <MfaChallengePage />
+                        </PublicOnlyRoute>
                     }
                 />
+                <Route path="/reset-password" element={<PasswordResetPage />} />
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
                 <Route
                     path="/todos"
                     element={
@@ -106,8 +92,15 @@ export function AppRouter() {
                         </ProtectedRoute>
                     }
                 />
+                <Route
+                    path="/account/security/mfa"
+                    element={
+                        <ProtectedRoute>
+                            <MfaEnrollmentPage />
+                        </ProtectedRoute>
+                    }
+                />
                 <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-        </BrowserRouter>
+        </Routes>
     );
 }

@@ -37,3 +37,7 @@ firebase-debug.log
 
 node_modules/
 package-lock.json
+
+# Test output
+test-results/
+playwright-report/

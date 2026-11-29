@@ -3,8 +3,9 @@
  * =============================================================================
  *
  * Configured for the existing MERN backend:
- * - withCredentials: true for HttpOnly cookie.
- * - Ignores X-Auth-Token response header (kept for other clients).
+ * - withCredentials: true (the backend still sets its HttpOnly cookie).
+ * - The backend authenticates ONLY via the X-Auth-Token request header, so the token
+ *   is captured from the response header and kept in memory (never in web storage).
  * - Maps API response format to domain types.
  * - Handles errors consistently.
  *
@@ -59,7 +60,16 @@ apiClient.interceptors.response.use(
     (error) => {
         if (axios.isAxiosError(error)) {
             const data = error.response?.data as ApiErrorResponse | undefined;
-            const message = data?.error || error.message || "Network error";
+            const base = data?.error || error.message || "Network error";
+            // Zod validation errors arrive as details: [{ path, message }].
+            const detailMessages = Array.isArray(data?.details)
+                ? (data.details as Array<{ message?: unknown }>)
+                    .map((d) => (typeof d?.message === "string" ? d.message : null))
+                    .filter((m): m is string => m !== null)
+                : [];
+            const message = detailMessages.length > 0
+                ? `${base} ${detailMessages.join(" ")}`
+                : base;
             throw new MernApiError(message, data?.details);
         }
         throw new MernApiError("Unknown error");

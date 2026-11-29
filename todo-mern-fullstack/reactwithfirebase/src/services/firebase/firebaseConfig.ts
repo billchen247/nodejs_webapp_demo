@@ -10,9 +10,11 @@ import { initializeApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 
+const useEmulator = import.meta.env.VITE_USE_FIREBASE_EMULATOR === "true";
+
 const firebaseConfig = {
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || (useEmulator ? "demo-todo-app" : undefined),
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY || (useEmulator ? "demo-api-key" : undefined),
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
     databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
     storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
@@ -24,7 +26,7 @@ export const firebaseApp = initializeApp(firebaseConfig);
 export const firebaseAuth = getAuth(firebaseApp);
 export const firestore = getFirestore(firebaseApp);
 
-if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === "true") {
+if (useEmulator) {
     try {
         connectAuthEmulator(firebaseAuth, "http://localhost:9099", {
             disableWarnings: true,

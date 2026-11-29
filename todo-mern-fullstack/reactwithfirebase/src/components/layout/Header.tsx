@@ -11,11 +11,11 @@ import { useAuth } from "../../app/AuthContext.tsx";
 
 export default function Header() {
     const navigate = useNavigate();
-    const { user, services } = useAuth();
+    const { user, logout } = useAuth();
 
     const handleLogout = async () => {
         try {
-            await services.auth.logout();
+            await logout();
             navigate("/login");
         } catch (err) {
             console.error("Logout failed:", err);
@@ -35,9 +35,20 @@ export default function Header() {
                 justifyContent: "space-between",
                 alignItems: "center",
             }}>
-                <Link to={user ? "/dashboard" : "/"} style={{ textDecoration: "none", color: "#000" }}>
+                <Link to="/" style={{ textDecoration: "none", color: "#000" }}>
                     <h2 style={{ margin: 0 }}>📋 Todo App</h2>
                 </Link>
+
+                {!user && (
+                    <nav aria-label="Guest" style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
+                        <Link to="/login" style={{ textDecoration: "none", color: "#007bff" }}>
+                            Sign in
+                        </Link>
+                        <Link to="/register" style={{ textDecoration: "none", color: "#007bff" }}>
+                            Sign up
+                        </Link>
+                    </nav>
+                )}
 
                 {user && (
                     <nav style={{ display: "flex", gap: "1rem", alignItems: "center" }}>

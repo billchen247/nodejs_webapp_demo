@@ -3,7 +3,7 @@
  * =============================================================================
  *
  * Uses the existing Express endpoints and HttpOnly cookie.
- * Never reads or stores the JWT.
+ * The JWT is handled by apiClient (in memory only); this service never persists it.
  *
  * @author Bill Chen
  * ===========================================================================
@@ -30,9 +30,12 @@ export function createMernAuthService(): AuthService {
         },
 
         async logout(): Promise<void> {
-            await apiClient.post("/api/auth/logout", {});
-            currentUser = null;
-            setAuthToken(null);
+            try {
+                await apiClient.post("/api/auth/logout", {});
+            } finally {
+                currentUser = null;
+                setAuthToken(null);
+            }
         },
 
         async getCurrentUser(): Promise<User | null> {

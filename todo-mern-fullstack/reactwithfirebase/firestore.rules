@@ -2,7 +2,10 @@
  * firestore.rules — Firestore Security Rules
  * =============================================================================
  *
- * Enforce user ownership and prevent cross-user data access.
+ * Ownership is structural: every document lives under users/{uid}/..., and only
+ * the signed-in user whose uid matches the path may touch it. There is no
+ * client-writable "ownerId" field, so ownership cannot be reassigned. Anything
+ * not matched below (including the users/{uid} document itself) is denied.
  *
  * @author Bill Chen
  * ===========================================================================
@@ -11,20 +14,45 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read, write: if request.auth.uid == userId;
 
-      match /todos/{todoId} {
-        allow read, create: if request.auth.uid == userId && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 && request.resource.data.completed is bool;
-        allow update: if request.auth.uid == userId && (request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200 || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['title'])) && (request.resource.data.completed is bool || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['completed']));
-        allow delete: if request.auth.uid == userId;
-      }
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
 
-      match /projects/{projectId} {
-        allow read, create: if request.auth.uid == userId && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120;
-        allow update: if request.auth.uid == userId && (request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120 || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']));
-        allow delete: if request.auth.uid == userId;
-      }
+    function validTodo(d) {
+      return d.keys().hasOnly(['title', 'completed', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['title', 'completed', 'createdAt', 'updatedAt'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.completed is bool
+        && d.createdAt is string
+        && d.updatedAt is string;
+    }
+
+    function validProject(d) {
+      return d.keys().hasOnly(['name', 'description', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['name', 'description', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.description is string && d.description.size() <= 2000
+        && d.createdAt is string
+        && d.updatedAt is string;
+    }
+
+    match /users/{userId}/todos/{todoId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && validTodo(request.resource.data);
+      allow update: if isOwner(userId)
+        && validTodo(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && validProject(request.resource.data);
+      allow update: if isOwner(userId)
+        && validProject(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
     }
   }
 }

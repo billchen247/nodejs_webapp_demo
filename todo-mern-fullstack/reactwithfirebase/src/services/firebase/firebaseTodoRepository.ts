@@ -2,7 +2,8 @@
  * src/services/firebase/firebaseTodoRepository.ts — Todo repository for Firebase
  * =============================================================================
  *
- * Uses Cloud Firestore for CRUD operations on todos.
+ * Cloud Firestore path: users/{uid}/todos/{todoId}. Ownership is encoded in the
+ * path and enforced by firestore.rules. Timestamps are stored as ISO strings.
  *
  * @author Bill Chen
  * ===========================================================================
@@ -21,81 +22,77 @@ import {
 } from "firebase/firestore";
 import { firestore, firebaseAuth } from "./firebaseConfig.ts";
 import type { TodoRepository } from "../../domain/interfaces/index.ts";
-import type { Todo, CreateTodoInput, UpdateTodoInput } from "../../domain/types/index.ts";
+import {
+    AppError,
+    type Todo,
+    type CreateTodoInput,
+    type UpdateTodoInput,
+} from "../../domain/types/index.ts";
+import { stripUndefined, toIsoString } from "../../utils/timestamps.ts";
 
-function mapFirestoreDoc(id: string, data: unknown): Todo {
-    const doc = data as Record<string, unknown>;
+function mapTodoDoc(id: string, data: Record<string, unknown>): Todo {
     return {
         id,
-        title: (doc.title as string) || "",
-        completed: (doc.completed as boolean) ?? false,
-        createdAt: (doc.createdAt as string) || new Date().toISOString(),
-        updatedAt: (doc.updatedAt as string) || new Date().toISOString(),
+        title: typeof data.title === "string" ? data.title : "",
+        completed: data.completed === true,
+        createdAt: toIsoString(data.createdAt),
+        updatedAt: toIsoString(data.updatedAt),
     };
 }
 
+function requireUserId(): string {
+    const user = firebaseAuth.currentUser;
+    if (!user) throw new AppError("UNAUTHENTICATED", "Not authenticated");
+    return user.uid;
+}
+
 export function createFirebaseTodoRepository(): TodoRepository {
-    const getUserId = () => {
-        const user = firebaseAuth.currentUser;
-        if (!user) throw new Error("Not authenticated");
-        return user.uid;
-    };
+    const todosPath = (uid: string) => `users/${uid}/todos`;
 
     return {
         async getTodos(): Promise<Todo[]> {
-            const userId = getUserId();
-            const q = query(
-                collection(firestore, `users/${userId}/todos`),
-                orderBy("createdAt", "desc"),
-            );
+            const uid = requireUserId();
+            const q = query(collection(firestore, todosPath(uid)), orderBy("createdAt", "desc"));
             const snap = await getDocs(q);
-            return snap.docs.map((d) => mapFirestoreDoc(d.id, d.data()));
+            return snap.docs.map((d) => mapTodoDoc(d.id, d.data()));
         },
 
         async getTodo(id: string): Promise<Todo> {
-            const userId = getUserId();
-            const snap = await getDoc(
-                doc(firestore, `users/${userId}/todos/${id}`),
-            );
-            if (!snap.exists()) throw new Error("Todo not found");
-            return mapFirestoreDoc(snap.id, snap.data());
+            const uid = requireUserId();
+            const snap = await getDoc(doc(firestore, todosPath(uid), id));
+            if (!snap.exists()) throw new AppError("NOT_FOUND", "Todo not found.");
+            return mapTodoDoc(snap.id, snap.data());
         },
 
         async createTodo(input: CreateTodoInput): Promise<Todo> {
-            const userId = getUserId();
+            const uid = requireUserId();
             const now = new Date().toISOString();
-            const ref = await addDoc(
-                collection(firestore, `users/${userId}/todos`),
-                {
-                    title: input.title,
-                    completed: input.completed ?? false,
-                    createdAt: now,
-                    updatedAt: now,
-                },
-            );
-            return mapFirestoreDoc(ref.id, {
-                title: input.title,
+            const data = {
+                title: input.title.trim(),
                 completed: input.completed ?? false,
                 createdAt: now,
                 updatedAt: now,
-            });
+            };
+            const ref = await addDoc(collection(firestore, todosPath(uid)), data);
+            return mapTodoDoc(ref.id, data);
         },
 
         async updateTodo(id: string, input: UpdateTodoInput): Promise<Todo> {
-            const userId = getUserId();
-            const now = new Date().toISOString();
-            const ref = doc(firestore, `users/${userId}/todos/${id}`);
-            await updateDoc(ref, {
-                ...input,
-                updatedAt: now,
+            const uid = requireUserId();
+            const ref = doc(firestore, todosPath(uid), id);
+            const patch = stripUndefined({
+                title: input.title?.trim(),
+                completed: input.completed,
             });
+            await updateDoc(ref, { ...patch, updatedAt: new Date().toISOString() });
             const snap = await getDoc(ref);
-            return mapFirestoreDoc(snap.id, snap.data());
+            if (!snap.exists()) throw new AppError("NOT_FOUND", "Todo not found.");
+            return mapTodoDoc(snap.id, snap.data());
         },
 
         async deleteTodo(id: string): Promise<void> {
-            const userId = getUserId();
-            await deleteDoc(doc(firestore, `users/${userId}/todos/${id}`));
+            const uid = requireUserId();
+            await deleteDoc(doc(firestore, todosPath(uid), id));
         },
     };
 }
