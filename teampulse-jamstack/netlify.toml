@@ -1,0 +1,29 @@
+# Netlify config for the TeamPulse frontend (static SPA).
+# Set VITE_API_BASE_URL and VITE_WS_URL in Site settings > Environment variables
+# (they are inlined at build time by Vite).
+
+[build]
+  command = "npm ci && npm run build -w frontend"
+  publish = "frontend/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# SPA fallback: serve index.html for client-side routes (react-router).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+
+# Vite emits content-hashed files under /assets, safe to cache forever.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
