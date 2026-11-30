@@ -57,6 +57,13 @@ Frontend (build time): `VITE_API_BASE_URL`, `VITE_WS_URL`. No secrets ever go in
 
 Free tier: the API spins down after inactivity, so the first request can take ~30–60 s and WebSocket connections drop and reconnect.
 
+## More documentation
+
+- [docs/architecture.md](docs/architecture.md) — components, data model, sequence diagrams
+- [docs/design.md](docs/design.md) — design decisions, security, scaling the WebSocket tier
+- [docs/deployment-jamstack.md](docs/deployment-jamstack.md) — JAMstack deployment (Render, Netlify/Vercel, S3+CloudFront, containers)
+- [docs/websocket-demo.md](docs/websocket-demo.md) — protocol and demo walkthrough
+
 ## Known limitations
 
 - **Single instance only**: the WebSocket registry is in memory. Scaling out needs a pub/sub backplane (e.g. Redis).
