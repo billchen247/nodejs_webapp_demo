@@ -93,9 +93,13 @@ test('7. task updates are broadcast to other viewers in real time', async ({ bro
   await expect(bob.page.getByTestId('ws-status')).toContainText('Live'); // socket re-authenticated after the reload
 
   await alice.page.getByRole('link', { name: title }).click();
-  await alice.page.getByLabel('Status').selectOption('Done');
-  await expect(alice.page.getByLabel('Status')).toHaveValue('Done');
-  await expect(bob.page.getByLabel('Status')).toHaveValue('Done');
+  await expect(alice.page.getByRole('heading', { name: title })).toBeVisible();
+  const aliceStatus = alice.page.getByLabel('Status');
+  const patched = alice.page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/status'));
+  await aliceStatus.selectOption('Done');
+  expect((await patched).ok()).toBe(true); // the change really reached the server
+  await expect(aliceStatus).toHaveValue('Done');
+  await expect(bob.page.getByLabel('Status')).toHaveValue('Done'); // pushed over the WebSocket
   await alice.context.close();
   await bob.context.close();
 });
